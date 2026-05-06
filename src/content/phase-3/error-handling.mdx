@@ -1,0 +1,207 @@
+---
+title: "Error Handling & Validation"
+description: "Middleware errors, validation, and debugging"
+phase: "phase-3"
+order: 4
+estimatedReadTime: 14
+difficulty: "intermediate"
+tags: ["error-handling", "validation"]
+objectives:
+  - Implement centralized error handling
+  - Validate input with express-validator
+  - Handle async errors properly
+  - Create custom error classes
+  - Debug Express applications
+---
+
+## Why Error Handling Matters
+
+Proper error handling:
+- Prevents your server from crashing
+- Provides meaningful feedback to API consumers
+- Helps you debug issues faster
+- Improves security (don't leak internal details)
+
+## Express Error Middleware
+
+Error-handling middleware is identified by **4 parameters** (`err, req, res, next`):
+
+```javascript
+// This must be AFTER all other app.use() and routes!
+app.use((err, req, res, next) => {
+  console.error(`[${new Date().toISOString()}] ${err.stack}`);
+
+  const status = err.status || 500;
+  const message = err.status && err.status < 500
+    ? err.message
+    : "Internal server error";
+
+  res.status(status).json({
+    error: {
+      message,
+      ...(process.env.NODE_ENV === "development" && { stack: err.stack }),
+    }
+  });
+});
+```
+
+> **Order Matters**: Error middleware must be defined *after* all other middleware and routes!
+
+## Handling Async Errors
+
+### The Problem
+
+```javascript
+// ❌ This doesn't work as expected!
+app.get("/api/users/:id", async (req, res) => {
+  throw new Error("Something went wrong"); // Error is lost!
+});
+```
+
+### Solution 1: try/catch
+
+```javascript
+app.get("/api/users/:id", async (req, res, next) => {
+  try {
+    const user = await db.users.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    res.json(user);
+  } catch (err) {
+    next(err); // Pass to error middleware
+  }
+});
+```
+
+### Solution 2: Async wrapper (recommended)
+
+```javascript
+// Wrapper function
+function asyncHandler(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+// Usage
+app.get("/api/users/:id", asyncHandler(async (req, res) => {
+  const user = await db.users.findById(req.params.id);
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+  res.json(user);
+}));
+```
+
+## Input Validation
+
+### Using express-validator
+
+```bash
+npm install express-validator
+```
+
+```javascript
+import { body, validationResult } from "express-validator";
+
+app.post(
+  "/api/users",
+  // Validation rules
+  body("email").isEmail().normalizeEmail(),
+  body("password").isLength({ min: 8 }),
+  body("name").trim().notEmpty(),
+
+  // Check results
+  (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(422).json({
+        error: "Validation failed",
+        details: errors.array(),
+      });
+    }
+    next();
+  },
+
+  // Actual handler
+  async (req, res) => {
+    const { email, password, name } = req.body;
+    // Create user...
+    res.status(201).json({ id: 1, email, name });
+  }
+);
+```
+
+## Custom Error Classes
+
+```javascript
+class AppError extends Error {
+  constructor(message, status = 500) {
+    super(message);
+    this.status = status;
+    this.name = this.constructor.name;
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+class ValidationError extends AppError {
+  constructor(details) {
+    super("Validation failed", 422);
+    this.details = details;
+  }
+}
+
+class NotFoundError extends AppError {
+  constructor(resource) {
+    super(`${resource} not found`, 404);
+  }
+}
+
+// Usage
+app.get("/api/users/:id", async (req, res, next) => {
+  const user = await db.users.findById(req.params.id);
+  if (!user) {
+    throw new NotFoundError("User");
+  }
+  res.json(user);
+});
+```
+
+> **Tip**: Custom error classes make your error handling more expressive and consistent.
+
+## Debugging Express Apps
+
+### Using the DEBUG Environment Variable
+
+```bash
+# Debug specific modules
+DEBUG=express:* node index.js
+
+# Debug your own modules
+DEBUG=app:* node index.js
+```
+
+```javascript
+import debug from "debug";
+const log = debug("app:server");
+
+log("Server starting on port %d", port);
+```
+
+### Logging Best Practices
+
+| Level | When to use |
+|-------|-------------|
+| `error` | Application crashes, critical failures |
+| `warn` | Unexpected but recoverable situations |
+| `info` | Important business events |
+| `debug` | Detailed debugging information |
+
+## Summary
+
+- **Error middleware** needs 4 parameters (`err, req, res, next`) and must be *last*
+- **Async errors** must be passed to `next(err)` — use an async wrapper
+- **express-validator** provides declarative validation rules
+- **Custom error classes** make error types explicit and consistent
+- **DEBUG** environment variable enables targeted debugging output

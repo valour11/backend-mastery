@@ -1,0 +1,372 @@
+---
+title: "CI/CD Pipelines"
+phase: 7
+phaseName: "DevOps & Deployment"
+lesson: 2
+slug: "ci-cd"
+description: "Master Continuous Integration and Continuous Deployment pipelines using GitHub Actions, GitLab CI, and modern DevOps practices."
+objectives:
+  - "Understand CI/CD concepts and benefits"
+  - "Set up GitHub Actions workflows"
+  - "Configure automated testing and linting"
+  - "Implement automated deployment strategies"
+  - "Handle environment-specific deployments"
+keywords:
+  - "ci/cd"
+  - "github actions"
+  - "gitlab ci"
+  - "automation"
+  - "pipeline"
+  - "deployment"
+---
+
+# CI/CD Pipelines
+
+CI/CD (Continuous Integration/Continuous Deployment) automates the process of testing, building, and deploying code changes, enabling faster and more reliable software delivery.
+
+## What is CI/CD?
+
+### Continuous Integration (CI)
+Developers frequently merge code changes into a shared repository, triggering automated builds and tests.
+
+### Continuous Delivery (CD)
+Code changes are automatically prepared for release to production, but require manual approval.
+
+### Continuous Deployment (CD)
+Every code change that passes automated tests is automatically deployed to production.
+
+<Callout type="info">
+CI/CD reduces integration problems, catches bugs early, and enables rapid iteration. Teams practicing CI/CD deploy multiple times per day versus once per week or month.
+</Callout>
+
+## CI/CD Pipeline Stages
+
+```
+Code Commit → Build → Test → Deploy to Staging → Deploy to Production
+     ↓         ↓       ↓            ↓                    ↓
+   Trigger   Compile  Unit/Int   Staging Env      Production Env
+```
+
+### Typical Pipeline Flow
+
+1. **Source Control**: Code pushed to repository
+2. **Build**: Compile code, install dependencies
+3. **Test**: Run unit, integration, and E2E tests
+4. **Static Analysis**: Linting, security scanning
+5. **Package**: Create artifacts (Docker images, bundles)
+6. **Deploy**: Push to environment
+7. **Verify**: Health checks, smoke tests
+
+## GitHub Actions
+
+GitHub Actions is a popular CI/CD platform integrated directly into GitHub.
+
+### Basic Workflow Structure
+
+```yaml
+# .github/workflows/ci.yml
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Run linter
+        run: npm run lint
+      
+      - name: Run tests
+        run: npm test
+      
+      - name: Build application
+        run: npm run build
+```
+
+### Key GitHub Actions Concepts
+
+| Concept | Description |
+|---------|-------------|
+| `on` | Event triggers (push, PR, schedule) |
+| `jobs` | Collection of steps to execute |
+| `runs-on` | Runner environment (ubuntu, windows, macos) |
+| `steps` | Individual tasks within a job |
+| `uses` | Reusable action from marketplace |
+| `run` | Shell command to execute |
+
+## Advanced GitHub Actions
+
+### Caching Dependencies
+
+```yaml
+- name: Cache node modules
+  uses: actions/cache@v3
+  with:
+    path: ~/.npm
+    key: ${{ runner.os }}-node-${{ hashFiles('**/package-lock.json') }}
+    restore-keys: |
+      ${{ runner.os }}-node-
+```
+
+### Environment Variables & Secrets
+
+```yaml
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: production
+    steps:
+      - name: Deploy to production
+        env:
+          API_KEY: ${{ secrets.PRODUCTION_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run deploy
+```
+
+### Multi-Environment Deployment
+
+```yaml
+jobs:
+  deploy-staging:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - run: echo "Deploying to staging"
+  
+  deploy-production:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    needs: deploy-staging
+    steps:
+      - run: echo "Deploying to production"
+```
+
+## GitLab CI
+
+GitLab CI uses `.gitlab-ci.yml` for pipeline configuration.
+
+```yaml
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  NODE_VERSION: "20"
+
+test:
+  stage: test
+  image: node:${NODE_VERSION}
+  script:
+    - npm ci
+    - npm run lint
+    - npm test
+
+build:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
+
+deploy:
+  stage: deploy
+  script:
+    - echo "Deploying to production"
+  only:
+    - main
+```
+
+## Testing in CI/CD
+
+### Running Tests
+
+```yaml
+test:
+  runs-on: ubuntu-latest
+  services:
+    postgres:
+      image: postgres:16
+      env:
+        POSTGRES_PASSWORD: password
+      options: >-
+        --health-cmd pg_isready
+        --health-interval 10s
+        --health-timeout 5s
+        --health-retries 5
+  
+  steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    - run: npm ci
+    - run: npm test
+      env:
+        DATABASE_URL: postgresql://postgres:password@localhost:5432/test
+```
+
+## Docker Integration in CI/CD
+
+```yaml
+name: Build and Push Docker Image
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            myorg/myapp:latest
+            myorg/myapp:${{ github.sha }}
+```
+
+## Deployment Strategies
+
+### Blue-Green Deployment
+
+Two identical environments (Blue = current, Green = new). Switch traffic after validation.
+
+```yaml
+deploy:
+  runs-on: ubuntu-latest
+  steps:
+    - name: Deploy to Green
+      run: ./deploy.sh green
+    
+    - name: Health Check Green
+      run: ./health-check.sh green
+    
+    - name: Switch Traffic to Green
+      run: ./switch-traffic.sh green
+    
+    - name: Drain Blue
+      run: ./drain.sh blue
+```
+
+### Rolling Deployment
+
+Gradually replace instances with new version.
+
+```yaml
+deploy:
+  strategy:
+    rolling:
+      max_surge: 2
+      max_unavailable: 0
+  steps:
+    - name: Update service
+      run: kubectl set image deployment/app app=myapp:${{ github.sha }}
+```
+
+## Security Scanning in CI/CD
+
+```yaml
+security:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'myapp:latest'
+        format: 'table'
+        exit-code: '1'
+        severity: 'CRITICAL,HIGH'
+    
+    - name: Run Snyk security scan
+      uses: snyk/actions/node@master
+      env:
+        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+```
+
+<Callout type="warning">
+Never commit secrets to your repository. Use GitHub Secrets, GitLab CI/CD Variables, or dedicated secret management tools.
+</Callout>
+
+## Monitoring CI/CD Pipelines
+
+Key metrics to track:
+- **Build time**: How long does the pipeline take?
+- **Success rate**: Percentage of successful builds
+- **Deployment frequency**: How often do you deploy?
+- **Mean time to recovery**: How quickly can you fix issues?
+
+## Exercise: Create a CI Pipeline
+
+Set up a GitHub Actions workflow for a Node.js API that:
+1. Runs on push to `main` and `develop` branches
+2. Tests against Node.js 18 and 20
+3. Runs ESLint and Jest tests
+4. Builds the TypeScript code
+5. Deploys to Heroku on `main` branch
+
+**Starter template:**
+```yaml
+name: Node.js CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Your code here
+```
+
+## Summary
+
+CI/CD automates software delivery, reducing human error and accelerating release cycles. Key takeaways:
+
+- Automate testing, building, and deployment
+- Use GitHub Actions or GitLab CI for pipeline definition
+- Implement proper secrets management
+- Choose appropriate deployment strategies
+- Monitor pipeline health and metrics
+
+In the next lesson, we'll explore cloud deployment strategies for our containerized applications.

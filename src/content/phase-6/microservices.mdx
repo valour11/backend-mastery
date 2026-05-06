@@ -1,0 +1,96 @@
+---
+title: "Microservices Architecture"
+phase: "6"
+phaseName: "Advanced Backend"
+lesson: "3"
+slug: "microservices"
+description: "Learn microservices patterns including service decomposition and communication."
+objectives:
+  - "Understand microservices"
+  - "Know when to use microservices"
+  - "Learn service communication"
+  - "Understand data decomposition"
+keywords:
+  - "microservices"
+  - "architecture"
+  - "service communication"
+  - "data decomposition"
+---
+
+# Microservices Architecture#
+
+Microservices architecture structures an application as a collection of loosely coupled services.
+
+## Monolith vs Microservices#
+
+### Monolith (Single Codebase)#
+
+Single codebase, single deployment, shared database.
+
+### Microservices (Multiple Services)#
+
+Multiple services, independent deployments, separate databases.
+
+## When to Use Microservices#
+
+### DO Use When:
+- Team size large
+- Different scaling needs
+- Different tech stacks
+- Independent deployment needed
+
+### DON'T Use When:
+- Small team
+- Simple domain
+- Early-stage startup
+- Team lacks DevOps expertise
+
+> **Rule of Thumb**: Start monolith, extract microservices when needed.
+
+## Service Communication#
+
+### Synchronous (HTTP/RPC)#
+
+Service A calls Service B directly using HTTP requests.
+
+### Asynchronous (Message Queue)#
+
+Service A publishes events, Service B reacts.
+
+## Data Decomposition#
+
+Each service owns its data.
+
+**Best Practice:**
+- Each service has its own database
+- Data duplication is normal
+- Each service optimizes its own data model
+
+## Service Discovery#
+
+### Static Configuration#
+
+Known addresses work for small setups.
+
+### Dynamic Discovery#
+
+With tools like **Consul**, **etcd**, or **Kubernetes DNS**.
+
+## API Gateway#
+
+Single entry point for all clients. The gateway handles:
+- Authentication
+- Rate limiting
+- Logging
+- Routing
+
+## Summary#
+
+- **Microservices** = multiple small services with separate databases
+- **Monolith first** — extract only when needed
+- **Communication**: HTTP (sync) or Message Queues (async)
+- **Data decomposition** = each service owns its data
+- **Service discovery** = how services find each other
+- **API Gateway** = single entry point for clients
+
+This completes Phase 6! You now understand advanced backend concepts including caching, message queues, and microservices.

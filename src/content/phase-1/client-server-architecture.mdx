@@ -1,0 +1,160 @@
+---
+title: "Client-Server Architecture"
+description: "Understanding how clients and servers communicate over the network"
+phase: "phase-1"
+order: 3
+estimatedReadTime: 10
+difficulty: "beginner"
+tags: ["architecture", "fundamentals"]
+objectives:
+  - Understand the client-server model
+  - Identify different types of clients
+  - Understand server responsibilities
+  - Learn about IP addresses, ports, and DNS
+  - Understand request-response flow
+---
+
+## What is Client-Server Architecture?
+
+Client-server architecture is the foundation of how the web works. It's a distributed application structure that partitions tasks between two distinct roles: **clients** that request services, and **servers** that provide them.
+
+Think of it like a restaurant: you (the client) place an order with the kitchen (the server), the kitchen prepares your food, and then delivers it back to your table.
+
+## The Client
+
+A **client** is any device or application that requests services or resources from a server. Clients initiate communication — servers never send data uninvited.
+
+### Types of Clients
+
+**Web Browsers** are the most common clients. When you type a URL into Chrome, Firefox, or Safari, the browser acts as the client:
+
+```bash
+# What your browser sends to a server
+GET /index.html HTTP/1.1
+Host: example.com
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64)
+Accept: text/html,application/xhtml+xml
+```
+
+**Mobile Apps** also act as clients. When you open Twitter or Instagram, the app sends requests to the backend servers to fetch your timeline, notifications, and messages.
+
+**CLI Tools** like `curl` or `httpie` are command-line clients. Developers use them to test APIs:
+
+```bash
+curl -X GET https://api.example.com/users \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json"
+```
+
+**IoT Devices**, smart thermostats, and wearables are increasingly common clients, sending sensor data to servers for processing and storage.
+
+## The Server
+
+A **server** is a program or device that listens for incoming requests and responds with data or services. Servers wait passively until a client initiates contact.
+
+### What Servers Do
+
+Servers have several core responsibilities:
+
+- **Listen** on a specific port for incoming connections
+- **Parse** and validate incoming requests
+- **Process** the request — query a database, run business logic, etc.
+- **Generate** a response with the appropriate data and status code
+- **Send** the response back to the client
+
+Here's what a simple Node.js server looks like:
+
+```typescript
+import http from "http";
+
+const server = http.createServer((req, res) => {
+  console.log(`Received ${req.method} request for ${req.url}`);
+
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ message: "Hello from the server!" }));
+});
+
+server.listen(3000, () => {
+  console.log("Server listening on port 3000");
+});
+```
+
+> **Key Point**: Servers are always running, waiting for requests. They don't do anything until a client talks to them.
+
+## IP Addresses and Ports
+
+For a client to reach a server, it needs two pieces of information: **where** the server is (IP address) and **which door** to knock on (port).
+
+### IP Addresses
+
+An **IP address** is a unique identifier for a device on a network. It's like a phone number for computers.
+
+| Version | Format | Example |
+|---------|--------|---------|
+| IPv4 | Four decimal numbers (0-255) | `142.250.80.46` |
+| IPv6 | Eight groups of hex digits | `2001:4860:4860::8888` |
+
+When you type `google.com` in your browser, **DNS (Domain Name System)** translates that human-readable name into an IP address.
+
+### Ports
+
+A **port** is a logical endpoint for communication. Think of it as an apartment number in a building — the IP address gets you to the building, the port gets you to the right unit.
+
+| Port | Service |
+|------|---------|
+| 80 | HTTP (unencrypted web) |
+| 443 | HTTPS (encrypted web) |
+| 3000 | Common dev server port |
+| 5432 | PostgreSQL |
+| 6379 | Redis |
+
+```bash
+# Connecting to a specific IP and port
+curl http://142.250.80.46:443/api/users
+
+# The :443 is usually implicit for HTTPS
+curl https://example.com/api/users
+```
+
+## The Request-Response Cycle
+
+Every interaction between client and server follows the same pattern:
+
+1. **Client sends request** — includes method (GET, POST, etc.), URL, headers, and optional body
+2. **Server receives request** — parses it and determines how to handle it
+3. **Server processes** — runs logic, queries databases, performs calculations
+4. **Server sends response** — includes status code, headers, and response body
+5. **Client receives response** — processes the data and updates the UI
+
+```
+┌─────────┐                  ┌─────────┐
+│  Client │  GET /api/users  │  Server │
+│         │ ───────────────► │         │
+│         │                  │         │──┐
+│         │  HTTP/1.1 200   │         │  │ query
+│         │ ◄─────────────── │         │◄─┘
+│         │  [{...}, {...}]  │         │
+└─────────┘                  └─────────┘
+```
+
+> **Did you know?** This entire cycle usually happens in under 200 milliseconds. That's faster than the blink of an eye!
+
+## Client-Server vs Peer-to-Peer
+
+It's worth noting that not all networked applications use client-server architecture. **Peer-to-Peer (P2P)** systems like BitTorrent treat every device as both a client and a server.
+
+| Aspect | Client-Server | Peer-to-Peer |
+|--------|---------------|---------------|
+| Centralization | Central server | No central authority |
+| Scalability | Limited by server capacity | Scales with more peers |
+| Setup complexity | Moderate | High |
+| Example | Web applications | BitTorrent, Blockchain |
+
+## Summary
+
+- **Clients** request resources; **servers** provide them
+- Clients include browsers, mobile apps, CLI tools, and IoT devices
+- Servers listen on **ports** and respond to requests from clients
+- **IP addresses** identify devices; **ports** identify specific services on those devices
+- DNS translates human-readable domain names into IP addresses
+- Every client-server interaction follows the request-response cycle

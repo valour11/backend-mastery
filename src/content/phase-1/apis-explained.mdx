@@ -1,0 +1,245 @@
+---
+title: "APIs Explained"
+description: "REST, GraphQL, and API design principles"
+phase: "phase-1"
+order: 4
+estimatedReadTime: 15
+difficulty: "beginner"
+tags: ["api", "rest"]
+objectives:
+  - Understand what an API is and why it matters
+  - Learn the REST architectural style
+  - Understand HTTP methods and status codes
+  - Compare REST vs GraphQL vs gRPC
+  - Learn API design best practices
+---
+
+## What is an API?
+
+**API** stands for **Application Programming Interface**. In the context of web development, an API is how a server allows clients to interact with its data and functionality.
+
+Think of an API as a **menu in a restaurant**. The menu lists what's available (the endpoints), what you need to order (request format), and what you'll get back (response format). You don't need to know how the kitchen works — you just need to know what's on the menu.
+
+> **Simple definition**: An API is a contract that says "if you send me X in format Y, I'll respond with Z."
+
+## Why APIs Matter
+
+APIs are the backbone of modern software. They enable:
+
+- **Frontend-backend separation** — your React app talks to a Node.js API
+- **Third-party integration** — PayPal, Stripe, Google Maps all expose APIs
+- **Mobile apps** — iOS and Android apps consume the same APIs as web apps
+- **Microservices** — different services communicate via internal APIs
+- **AI services** — OpenAI, Claude, and others provide APIs for AI capabilities
+
+## REST (Representational State Transfer)
+
+**REST** is the most common architectural style for web APIs. A REST API treats data as **resources** (nouns) that can be accessed and manipulated using standard HTTP methods (verbs).
+
+### REST Principles
+
+For an API to be truly RESTful, it should follow these principles:
+
+1. **Stateless** — each request contains all information needed to process it
+2. **Resource-based** — URLs identify resources, not actions
+3. **HTTP methods** — GET, POST, PUT, DELETE express the action
+4. **Representation** — resources can be returned in JSON, XML, etc.
+5. **Uniform interface** — consistent URL and response structure
+
+### HTTP Methods
+
+| Method | Action | Idempotent | Example |
+|--------|--------|-------------|---------|
+| GET | Read a resource | ✓ | `GET /api/users/123` |
+| POST | Create a new resource | ✗ | `POST /api/users` |
+| PUT | Replace a resource | ✓ | `PUT /api/users/123` |
+| PATCH | Update part of a resource | ✓ | `PATCH /api/users/123` |
+| DELETE | Remove a resource | ✓ | `DELETE /api/users/123` |
+
+> **Idempotent** means making the same request multiple times produces the same result. `DELETE /users/123` once or ten times — the user is still deleted.
+
+### REST URL Structure
+
+Good REST URLs are predictable and resource-focused:
+
+```
+Base URL: https://api.example.com
+
+GET    /users              → List all users
+GET    /users/123          → Get user with ID 123
+POST   /users              → Create a new user
+PUT    /users/123          → Replace user 123
+PATCH  /users/123          → Update user 123
+DELETE /users/123          → Delete user 123
+
+GET    /users/123/posts    → Get posts by user 123
+POST   /users/123/posts    → Create a post for user 123
+```
+
+### HTTP Status Codes
+
+Status codes tell the client what happened with their request:
+
+| Code | Meaning | When to use |
+|------|---------|--------------|
+| 200 | OK | Request succeeded |
+| 201 | Created | Resource created successfully |
+| 204 | No Content | Success, nothing to return |
+| 400 | Bad Request | Client sent invalid data |
+| 401 | Unauthorized | Not logged in |
+| 403 | Forbidden | Logged in, but no permission |
+| 404 | Not Found | Resource doesn't exist |
+| 500 | Internal Server Error | Something broke on the server |
+
+```typescript
+// Express.js REST endpoint example
+app.get("/api/users/:id", async (req, res) => {
+  try {
+    const user = await db.user.findUnique({
+      where: { id: req.params.id },
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    res.status(200).json({ id: user.id, name: user.name, email: user.email });
+  } catch (error) {
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+```
+
+## GraphQL
+
+**GraphQL** is a query language for APIs developed by Facebook. Unlike REST, where the server decides what data to return, GraphQL lets the **client specify exactly what data it needs**.
+
+### REST vs GraphQL
+
+```graphql
+# GraphQL query — client asks for exactly what it needs
+query {
+  user(id: "123") {
+    name
+    email
+    posts {
+      title
+      comments {
+        content
+      }
+    }
+  }
+}
+```
+
+```bash
+# REST would require multiple requests or over-fetching
+GET /api/users/123          # gets user data
+GET /api/users/123/posts   # gets their posts
+GET /api/posts/456/comments # gets comments for each post
+```
+
+| Aspect | REST | GraphQL |
+|--------|------|----------|
+| Data fetching | Fixed endpoints | Client-specified queries |
+| Over-fetching | Common | Eliminated |
+| Under-fetching | Multiple round trips | Single query |
+| Error handling | HTTP status codes | Always 200, errors in response body |
+| Tooling | Excellent (OpenAPI/Swagger) | Excellent (GraphiQL) |
+| Learning curve | Gentle | Steeper |
+
+> **When to use GraphQL**: Complex clients that need flexible data fetching, mobile apps with bandwidth concerns, or aggregating multiple data sources.
+
+## gRPC
+
+**gRPC** is a high-performance RPC framework by Google. It uses **Protocol Buffers** (binary format) instead of JSON, making it much faster than REST or GraphQL.
+
+```protobuf
+// Protocol Buffer definition
+syntax = "proto3";
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (User) {}
+  rpc CreateUser(CreateUserRequest) returns (User) {}
+}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+}
+```
+
+| Aspect | REST | GraphQL | gRPC |
+|--------|------|----------|------|
+| Data format | JSON (text) | JSON (text) | Protobuf (binary) |
+| Performance | Baseline | Similar to REST | ~5-10x faster |
+| Browser support | Native | Native | Requires gRPC-Web |
+| Use case | Public APIs | Flexible clients | Microservices |
+
+## API Design Best Practices
+
+### Use Nouns, Not Verbs
+
+```
+❌ Bad:  /getUser, /createPost, /deleteComment
+✓ Good:  GET /users, POST /posts, DELETE /comments/:id
+```
+
+### Version Your API
+
+```
+❌ No version:  /api/users
+✓ Versioned:  /api/v1/users, /api/v2/users
+```
+
+### Use Proper Status Codes
+
+```typescript
+// ❌ Bad — always returns 200 even on errors
+res.json({ error: "Not found" });  // Status is still 200!
+
+// ✓ Good
+res.status(404).json({ error: "Not found" });  // Correct status code
+```
+
+### Provide Meaningful Error Messages
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Email is already registered",
+    "details": {
+      "field": "email",
+      "value": "test@example.com"
+    }
+  }
+}
+```
+
+### Use Filtering, Sorting, and Pagination
+
+```
+GET /api/users?role=admin&sort=-createdAt&page=2&limit=20
+```
+
+| Parameter | Purpose | Example |
+|-----------|---------|---------|
+| `?role=admin` | Filter results | Only return admins |
+| `?sort=-createdAt` | Sort results | Newest first (`-` = descending) |
+| `?page=2&limit=20` | Paginate | Page 2, 20 items per page |
+| `?fields=name,email` | Select fields | Only return name and email |
+
+## Summary
+
+- **API** = Application Programming Interface — a contract between client and server
+- **REST** uses HTTP methods + resource URLs + JSON responses (most common)
+- **GraphQL** lets clients specify exactly what data they need (flexible, no over-fetching)
+- **gRPC** uses binary Protobuf for high-performance microservice communication
+- Good API design uses nouns (not verbs), proper status codes, versioning, and pagination
+- Always provide meaningful error messages with appropriate HTTP status codes

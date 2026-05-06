@@ -1,0 +1,123 @@
+---
+title: "Message Queues"
+phase: "6"
+phaseName: "Advanced Backend"
+lesson: "2"
+slug: "message-queues"
+description: "Learn message queue patterns with RabbitMQ, Bull, and async job processing."
+objectives:
+  - "Understand message queues"
+  - "Know when to use queues"
+  - "Set up Bull with Redis"
+  - "Create and process jobs"
+  - "Handle failed jobs"
+keywords:
+  - "queues"
+  - "async"
+  - "rabbitmq"
+  - "bull"
+  - "job processing"
+  - "redis"
+---
+
+# Message Queues#
+
+A **message queue** decouples job creation from job processing.
+
+## What is a Message Queue?#
+
+**Without Queue:**
+```
+[Client] --> [API] --> [Send Email] (wait 2s!)
+```
+
+**With Queue:**
+```
+[Client] --> [API] --> [Queue] --> [Worker] (later)
+```
+
+> **Benefit**: API responds immediately while background workers process jobs.
+
+## When to Use Queues#
+
+### DO Use Queues For:
+- Email sending
+- Image processing
+- Report generation
+- Webhook calls
+- Data imports
+
+### DON'T Use Queues For:
+- Immediate user feedback
+- Simple operations
+- Real-time updates
+
+## Bull Queue (Redis-based)#
+
+Bull is a popular Node.js queue library using Redis.
+
+### Installation#
+
+```bash
+npm install bull
+```
+
+### Basic Queue Setup#
+
+```javascript
+const Queue = require('bull');
+const emailQueue = new Queue('email', process.env.REDIS_URL);
+
+async function sendEmailJob(emailData) {
+  await emailQueue.add(emailData, {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 5000 }
+  });
+}
+```
+
+### Processing Jobs#
+
+```javascript
+const emailQueue = new Queue('email', process.env.REDIS_URL);
+
+emailQueue.process(async (job) => {
+  const { to, subject, body } = job.data;
+  console.log('Processing email to ' + to);
+  await sendEmail(to, subject, body);
+});
+
+emailQueue.on('failed', (job, err) => {
+  console.error('Job ' + job.id + ' failed:', err.message);
+});
+```
+
+## RabbitMQ#
+
+RabbitMQ is a general-purpose message broker.
+
+```bash
+npm install amqplib
+```
+
+```javascript
+const amqp = require('amqplib');
+
+async function sendToQueue(message) {
+  const connection = await amqp.connect('amqp://localhost');
+  const channel = await connection.createChannel();
+  const queue = 'tasks';
+  await channel.assertQueue(queue, { durable: true });
+  channel.sendToQueue(queue, Buffer.from(JSON.stringify(message)), { persistent: true });
+  await connection.close();
+}
+```
+
+## Summary#
+
+- Use queues for long-running or non-critical tasks
+- Bull (Redis) is simpler for Node.js projects
+- RabbitMQ is more featured but more complex
+- Always handle failed jobs
+
+In the next lesson, we'll explore microservices architecture.

@@ -1,0 +1,447 @@
+---
+title: "Testing Fundamentals"
+phase: 8
+phaseName: "Testing & Quality"
+lesson: 1
+slug: "testing-fundamentals"
+description: "Master the fundamentals of software testing: unit tests, integration tests, E2E tests, test pyramids, and testing best practices for backend applications."
+objectives:
+  - "Understand the testing pyramid (Unit, Integration, E2E)"
+  - "Learn testing terminology and concepts"
+  - "Write effective unit tests"
+  - "Use test doubles: mocks, stubs, fakes, spies"
+  - "Apply testing best practices"
+keywords:
+  - "testing"
+  - "unit testing"
+  - "integration testing"
+  - "e2e testing"
+  - "test pyramid"
+  - "mocks"
+  - "stubs"
+  - "test driven development"
+---
+
+# Testing Fundamentals
+
+Testing is a critical part of software development that ensures your code works correctly, prevents regressions, and enables confident refactoring.
+
+## The Testing Pyramid
+
+The testing pyramid is a concept that defines the types of tests you should write and their proportions.
+
+```
+        /\
+       /E2E\    ← Few, slow, expensive
+      /______\
+     /        \
+    / Integration\  ← Moderate number, moderate speed
+   /____________\
+  /              \
+ / Unit Tests     \ ← Many, fast, cheap
+/________________\
+```
+
+### Test Types Comparison
+
+| Type | Scope | Speed | Cost | Tools |
+|------|-------|-------|------|-------|
+| **Unit** | Single function/class | Very Fast | Low | Jest, Vitest |
+| **Integration** | Multiple components | Fast | Medium | Supertest, Jest |
+| **E2E** | Full system | Slow | High | Playwright, Cypress |
+
+<Callout type="info">
+Follow the pyramid: write many unit tests, fewer integration tests, and even fewer E2E tests. This gives you the best balance of confidence and speed.
+</Callout>
+
+## Unit Testing
+
+Unit tests verify the smallest testable parts of an application (functions, methods, classes) in isolation.
+
+### Characteristics of Good Unit Tests
+
+1. **Fast**: Run in milliseconds
+2. **Isolated**: No dependencies on external systems
+3. **Repeatable**: Same result every time
+4. **Self-Validating**: Pass or fail automatically
+5. **Timely**: Written alongside production code
+
+### Example Unit Test (Jest)
+
+```javascript
+// math.js
+function add(a, b) {
+  return a + b;
+}
+
+function divide(a, b) {
+  if (b === 0) throw new Error('Division by zero');
+  return a / b;
+}
+
+module.exports = { add, divide };
+```
+
+```javascript
+// math.test.js
+const { add, divide } = require('./math');
+
+describe('add', () => {
+  test('adds two positive numbers', () => {
+    expect(add(2, 3)).toBe(5);
+  });
+
+  test('handles negative numbers', () => {
+    expect(add(-1, -2)).toBe(-3);
+  });
+
+  test('handles zero', () => {
+    expect(add(5, 0)).toBe(5);
+  });
+});
+
+describe('divide', () => {
+  test('divides two numbers', () => {
+    expect(divide(10, 2)).toBe(5);
+  });
+
+  test('throws on division by zero', () => {
+    expect(() => divide(10, 0)).toThrow('Division by zero');
+  });
+});
+```
+
+## Test Doubles
+
+Test doubles are substitutes for dependencies used in testing.
+
+### Types of Test Doubles
+
+| Type | Purpose | Example |
+|------|---------|---------|
+| **Dummy** | Passed but never used | Null object passed to satisfy signature |
+| **Stub** | Provides canned answers | Returns predefined data |
+| **Spy** | Records calls and arguments | Tracks function invocations |
+| **Mock** | Verifies expectations | Asserts method was called correctly |
+| **Fake** | Working implementation for testing | In-memory database |
+
+### Using Jest Mocks
+
+```javascript
+// Function that depends on external service
+async function getUser(id, userService) {
+  return await userService.fetchUser(id);
+}
+
+// Test with mock
+test('getUser calls userService.fetchUser', async () => {
+  const mockUserService = {
+    fetchUser: jest.fn().mockResolvedValue({ id: 1, name: 'John' })
+  };
+
+  const user = await getUser(1, mockUserService);
+
+  expect(mockUserService.fetchUser).toHaveBeenCalledWith(1);
+  expect(user.name).toBe('John');
+});
+```
+
+### Spying on Methods
+
+```javascript
+const userService = {
+  fetchUser: async (id) => ({ id, name: 'User' })
+};
+
+test('spy on fetchUser', async () => {
+  const spy = jest.spyOn(userService, 'fetchUser');
+  
+  await userService.fetchUser(1);
+  
+  expect(spy).toHaveBeenCalledWith(1);
+  spy.mockRestore(); // Clean up
+});
+```
+
+## Integration Testing
+
+Integration tests verify that different parts of the system work together correctly.
+
+### What to Test in Integration
+
+- API endpoints with database
+- Service-to-service communication
+- Database queries and transactions
+- Authentication flows
+- External API integrations
+
+### Example: API Integration Test
+
+```javascript
+// Using Supertest with Express
+const request = require('supertest');
+const app = require('./app');
+const db = require('./db');
+
+beforeAll(async () => {
+  await db.connect();
+});
+
+afterAll(async () => {
+  await db.disconnect();
+});
+
+describe('POST /api/users', () => {
+  test('creates a new user', async () => {
+    const response = await request(app)
+      .post('/api/users')
+      .send({
+        name: 'John Doe',
+        email: 'john@example.com',
+        password: 'password123'
+      })
+      .expect(201);
+
+    expect(response.body).toHaveProperty('id');
+    expect(response.body.name).toBe('John Doe');
+    expect(response.body).not.toHaveProperty('password');
+  });
+
+  test('returns 400 for invalid email', async () => {
+    await request(app)
+      .post('/api/users')
+      .send({
+        name: 'John Doe',
+        email: 'invalid-email',
+        password: 'password123'
+      })
+      .expect(400);
+  });
+});
+```
+
+## End-to-End (E2E) Testing
+
+E2E tests verify the entire system works together from user's perspective.
+
+### When to Use E2E Tests
+
+- Critical user journeys (login, checkout)
+- Cross-browser compatibility
+- Real-world scenarios
+
+### Example: Playwright E2E Test
+
+```javascript
+// e2e/login.spec.js
+const { test, expect } = require('@playwright/test');
+
+test.describe('Login Flow', () => {
+  test('successful login', async ({ page }) => {
+    await page.goto('http://localhost:3000/login');
+    
+    await page.fill('[data-testid="email"]', 'user@example.com');
+    await page.fill('[data-testid="password"]', 'password123');
+    await page.click('[data-testid="login-button"]');
+    
+    await expect(page).toHaveURL('http://localhost:3000/dashboard');
+    await expect(page.locator('[data-testid="welcome"]')).toContainText('Welcome');
+  });
+});
+```
+
+## Test-Driven Development (TDD)
+
+TDD is a development process where you write tests before writing the actual code.
+
+### Red-Green-Refactor Cycle
+
+```
+1. RED: Write a failing test
+       ↓
+2. GREEN: Write minimal code to pass the test
+       ↓
+3. REFACTOR: Improve code while keeping tests green
+       ↓
+   (Repeat)
+```
+
+### TDD Example
+
+```javascript
+// Step 1: Write failing test
+test('calculator adds numbers', () => {
+  const calc = new Calculator();
+  expect(calc.add(2, 3)).toBe(5); // FAILS - Calculator doesn't exist yet
+});
+
+// Step 2: Write minimal code
+class Calculator {
+  add(a, b) {
+    return a + b; // Just enough to pass
+  }
+}
+
+// Step 3: Refactor if needed, add more tests
+test('calculator subtracts numbers', () => {
+  const calc = new Calculator();
+  expect(calc.subtract(5, 3)).toBe(2);
+});
+```
+
+<Callout type="tip">
+TDD helps you think about requirements before implementation and ensures you always have test coverage.
+</Callout>
+
+## Testing Best Practices
+
+### 1. Test Names Should Be Descriptive
+
+```javascript
+// ❌ Bad
+test('test add', () => { ... });
+
+// ✅ Good
+test('add should return sum of two positive numbers', () => { ... });
+```
+
+### 2. Follow AAA Pattern
+
+```javascript
+test('user registration', () => {
+  // Arrange
+  const userService = new UserService();
+  const userData = { name: 'John', email: 'john@example.com' };
+  
+  // Act
+  const user = userService.register(userData);
+  
+  // Assert
+  expect(user.name).toBe('John');
+  expect(user.email).toBe('john@example.com');
+});
+```
+
+### 3. Test One Thing Per Test
+
+```javascript
+// ❌ Testing multiple things
+test('user operations', () => {
+  // test registration
+  // test login
+  // test profile update
+});
+
+// ✅ Test one thing
+test('register creates user with hashed password', () => { ... });
+test('login returns token for valid credentials', () => { ... });
+```
+
+### 4. Use Setup and Teardown
+
+```javascript
+describe('UserService', () => {
+  let db;
+  let userService;
+
+  beforeEach(() => {
+    db = new MockDatabase();
+    userService = new UserService(db);
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  test('...', () => { ... });
+});
+```
+
+### 5. Don't Test Implementation Details
+
+```javascript
+// ❌ Testing internals
+test('private method is called', () => {
+  const obj = new MyClass();
+  const spy = jest.spyOn(obj, 'privateMethod');
+  obj.publicMethod();
+  expect(spy).toHaveBeenCalled(); // Fragile!
+});
+
+// ✅ Test behavior
+test('public method returns expected result', () => {
+  const obj = new MyClass();
+  const result = obj.publicMethod();
+  expect(result).toBe(expectedValue);
+});
+```
+
+## Code Coverage
+
+Code coverage measures how much of your code is executed during tests.
+
+```bash
+# Jest with coverage
+npx jest --coverage
+
+# Coverage thresholds in jest.config.js
+module.exports = {
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80
+    }
+  }
+};
+```
+
+<Callout type="warning">
+100% code coverage doesn't mean your code is bug-free. Focus on testing critical paths and edge cases rather than chasing 100% coverage.
+</Callout>
+
+## Exercise: Write Unit Tests
+
+Write tests for this validation function:
+
+```javascript
+function validateUser(user) {
+  const errors = [];
+  
+  if (!user.name || user.name.length < 2) {
+    errors.push('Name must be at least 2 characters');
+  }
+  
+  if (!user.email || !user.email.includes('@')) {
+    errors.push('Valid email is required');
+  }
+  
+  if (!user.password || user.password.length < 8) {
+    errors.push('Password must be at least 8 characters');
+  }
+  
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+```
+
+**Your Task:**
+1. Write tests for valid user
+2. Test each validation rule
+3. Test multiple errors at once
+4. Aim for 100% coverage
+
+## Summary
+
+Testing is essential for reliable software. Key takeaways:
+
+- Follow the testing pyramid: many unit tests, fewer integration tests, few E2E tests
+- Use test doubles to isolate units
+- Follow AAA pattern (Arrange, Act, Assert)
+- Test behavior, not implementation
+- Practice TDD for better design
+
+In the next lesson, we'll dive deeper into Jest testing for Node.js applications.

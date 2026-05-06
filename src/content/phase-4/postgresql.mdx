@@ -1,0 +1,208 @@
+---
+title: "PostgreSQL Deep Dive"
+description: "Schema design, queries, joins, and indexing"
+phase: "phase-4"
+order: 2
+estimatedReadTime: 20
+difficulty: "intermediate"
+tags: ["postgresql", "sql"]
+objectives:
+  - Design schemas with proper data types
+  - Write CRUD queries (CREATE/SELECT/UPDATE/DELETE)
+  - Use JOINs (INNER/LEFT/RIGHT)
+  - Create and understand indexes
+  - Run migrations
+---
+
+## Why PostgreSQL?
+
+**PostgreSQL** is the world's most advanced open-source relational database. It has:
+- Full ACID compliance
+- JSON support (hybrid relational + document)
+- Advanced indexing (GIN, GiST, BRIN)
+- Extensions (PostGIS for geo, timescaledb for time-series)
+
+> **Did you know?** Postgres handles JSON so well that many use it as a "NoSQL" database too!
+
+## Data Types
+
+Choosing the right type matters for performance and integrity:
+
+| Type | Use for | Example |
+|------|---------|---------|
+| `VARCHAR(n)` | Short text with limit | emails, names |
+| `TEXT` | Long text (unlimited) | blog posts, descriptions |
+| `INTEGER` | Whole numbers | age, count |
+| `BIGINT` | Large whole numbers | timestamps, big counters |
+| `SERIAL` | Auto-incrementing integer | primary keys |
+| `BOOLEAN` | True/false | is_active, is_admin |
+| `TIMESTAMP` | Date + time | created_at, updated_at |
+| `JSONB` | JSON data (indexable) | metadata, settings |
+| `UUID` | Universally unique ID | distributed systems |
+
+## Schema Design
+
+```sql
+-- Create users table
+CREATE TABLE users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  is_admin BOOLEAN DEFAULT FALSE,
+  metadata JSONB DEFAULT '{}',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create posts table with foreign key
+CREATE TABLE posts (
+  id SERIAL PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(255) NOT NULL,
+  content TEXT,
+  published BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Junction table for many-to-many (posts ↔ tags)
+CREATE TABLE post_tags (
+  post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+  tag_id INTEGER REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (post_id, tag_id)
+);
+```
+
+## CRUD Operations
+
+### CREATE (INSERT)
+
+```sql
+-- Insert a single row
+INSERT INTO users (email, password_hash, name)
+VALUES ('alice@example.com', 'hashed_password', 'Alice')
+RETURNING *;  -- Returns the inserted row
+
+-- Insert multiple rows
+INSERT INTO posts (user_id, title, content)
+VALUES
+  (1, 'Hello World', 'First post content'),
+  (1, 'Second Post', 'Another great post');
+```
+
+### READ (SELECT)
+
+```sql
+-- Get all users
+SELECT * FROM users;
+
+-- Get specific columns
+SELECT id, email, name FROM users WHERE is_admin = true;
+
+-- With conditions
+SELECT * FROM posts WHERE user_id = 1 AND published = true;
+
+-- With LIMIT and OFFSET (pagination)
+SELECT * FROM posts ORDER BY created_at DESC LIMIT 10 OFFSET 20;
+```
+
+### UPDATE
+
+```sql
+-- Update specific rows
+UPDATE users SET name = 'Alice Smith' WHERE email = 'alice@example.com';
+
+-- Update with RETURNING
+UPDATE posts SET published = true, updated_at = CURRENT_TIMESTAMP
+WHERE id = 123
+RETURNING *;
+```
+
+### DELETE
+
+```sql
+-- Delete specific rows
+DELETE FROM posts WHERE id = 123;
+
+-- Delete all (dangerous!)
+DELETE FROM posts;  -- ❌ Never without WHERE!
+```
+
+## JOINs
+
+### INNER JOIN (only matching rows)
+
+```sql
+-- Get posts with author name
+SELECT posts.title, users.name as author
+FROM posts
+INNER JOIN users ON posts.user_id = users.id;
+```
+
+### LEFT JOIN (all left rows, NULL for right if no match)
+
+```sql
+-- Get all users and their posts (including users with no posts)
+SELECT users.name, posts.title
+FROM users
+LEFT JOIN posts ON users.id = posts.user_id;
+```
+
+## Indexes
+
+Indexes make queries faster but slow down writes slightly:
+
+```sql
+-- Simple index
+CREATE INDEX idx_users_email ON users(email);
+
+-- Unique index (enforces uniqueness)
+CREATE UNIQUE INDEX idx_users_email_unique ON users(email);
+
+-- Composite index (multiple columns)
+CREATE INDEX idx_posts_user_published ON posts(user_id, published);
+
+-- JSONB index (for querying JSON fields)
+CREATE INDEX idx_users_metadata ON users USING GIN (metadata);
+```
+
+| When to index | Examples |
+|----------------|----------|
+| **Foreign keys** | `user_id` in posts table |
+| **Columns in WHERE** | `email` in login queries |
+| **Columns in ORDER BY** | `created_at` for sorting |
+| **JSONB fields** | Metadata searches |
+
+> **Warning**: Don't over-index! Each index slows down INSERT/UPDATE/DELETE.
+
+## Migrations
+
+Migrations track database schema changes over time:
+
+```bash
+# With Prisma (recommended)
+npx prisma migrate dev --name add_users_table
+
+# With node-pg-migrate
+npm install node-pg-migrate
+npx migrate create add_users_table
+```
+
+```sql
+-- Example migration file: 001_add_users.sql
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL
+);
+
+-- Down migration (how to undo)
+DROP TABLE users;
+```
+
+## Summary
+
+- **PostgreSQL** = advanced, ACID-compliant, supports JSON
+- **Choose correct data types** for performance and integrity
+- **JOINs** combine data from multiple tables (INNER/LEFT/RIGHT)
+- **Indexes** speed up reads but slow down writes
+- **Migrations** track schema changes over time

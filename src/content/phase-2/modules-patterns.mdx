@@ -1,0 +1,186 @@
+---
+title: "Modules & Design Patterns"
+description: "ES Modules, CommonJS, and backend patterns"
+phase: "phase-2"
+order: 3
+estimatedReadTime: 12
+difficulty: "intermediate"
+tags: ["javascript", "patterns"]
+objectives:
+  - Understand ES Modules vs CommonJS
+  - Use import/export effectively
+  - Apply backend JavaScript patterns
+  - Understand dependency management
+  - Use path aliases and barrel files
+---
+
+## JavaScript Modules
+
+Backend JavaScript relies heavily on modules. Before Node.js 14, **CommonJS** (`require/module.exports`) was the standard. Modern Node.js uses **ES Modules** (`import/export`).
+
+### CommonJS (Legacy)
+
+```javascript
+// Old way (CommonJS)
+const express = require("express");
+const { readFile } = require("fs");
+
+function handler(req, res) {
+  // ...
+}
+
+module.exports = { handler };
+```
+
+### ES Modules (Modern, Recommended)
+
+```javascript
+// New way (ES Modules)
+import express from "express";
+import { readFile } from "fs";
+import { database } from "./config/database.mjs";
+
+export function handler(req, res) {
+  // ...
+}
+
+export default { handler };
+```
+
+> **Note:** To use ES modules in Node.js, either rename files to `.mjs` or add `"type": "module"` to `package.json`.
+
+## Module Patterns for Backend
+
+### Barrel Files (Index Pattern)
+
+A barrel file re-exports everything from a directory:
+
+```javascript
+// src/routes/index.js
+export { default as authRoutes } from "./auth.routes.mjs";
+export { default as userRoutes } from "./user.routes.mjs";
+export { default as postRoutes } from "./post.routes.mjs";
+
+// Usage elsewhere
+import { authRoutes, userRoutes, postRoutes } from "../routes/index.mjs";
+```
+
+### Path Aliases
+
+Instead of relative paths:
+
+```javascript
+// ❌ Hard to follow
+import { db } from "../../../config/database.mjs";
+import { logger } from "../../../lib/logger.mjs";
+
+// ✅ With path aliases (in package.json or tsconfig)
+import { db } from "@/config/database.mjs";
+import { logger } from "@/lib/logger.mjs";
+```
+
+### Singleton Pattern (Backend Use Case)
+
+Database connections should be singletons:
+
+```javascript
+// src/lib/database.mjs
+let connection = null;
+
+export async function getConnection() {
+  if (!connection) {
+    connection = await createDatabaseConnection();
+  }
+  return connection;
+}
+```
+
+## Backend Design Patterns
+
+### Middleware Pattern
+
+Express middlewares are a classic pattern:
+
+```javascript
+// Middleware: functions that process requests in order
+function authMiddleware(req, res, next) {
+  const token = req.headers.authorization;
+  if (!token) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  req.user = verifyToken(token);
+  next(); // Pass control to next middleware
+}
+
+app.use(authMiddleware);
+```
+
+### Repository Pattern
+
+Separate data access logic:
+
+```javascript
+// repository/user.repository.mjs
+export class UserRepository {
+  async findById(id) {
+    return db.query("SELECT * FROM users WHERE id = $1", [id]);
+  }
+
+  async create(userData) {
+    return db.query("INSERT INTO users ...");
+  }
+}
+
+// In your route handler
+const userRepo = new UserRepository();
+const user = await userRepo.findById(req.params.id);
+```
+
+### Factory Pattern
+
+Create objects without specifying exact class:
+
+```javascript
+export function createTransport(type) {
+  switch (type) {
+    case "email":
+      return new EmailTransport();
+    case "sms":
+      return new SMSTransport();
+    default:
+      throw new Error(`Unknown transport: ${type}`);
+  }
+}
+
+const transport = createTransport("email");
+await transport.send({ to: "user@example.com", message: "..." });
+```
+
+## Error Handling Patterns
+
+```javascript
+// Centralized error handling middleware
+function errorHandler(err, req, res, next) {
+  console.error(err.stack);
+
+  if (err instanceof ValidationError) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  if (err instanceof AuthenticationError) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  res.status(500).json({ error: "Internal server error" });
+}
+
+app.use(errorHandler);
+```
+
+## Summary
+
+- **ES Modules** (`import/export`) are the modern standard for Node.js backends
+- **CommonJS** (`require/module.exports`) is legacy but still widely used
+- **Barrel files** simplify imports from directories
+- **Backend patterns** like Middleware, Repository, and Factory help organize large codebases
+- **Path aliases** (`@/`) make imports cleaner in large projects

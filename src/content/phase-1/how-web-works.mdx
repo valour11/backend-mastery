@@ -1,0 +1,79 @@
+---
+title: "How the Web Works"
+description: "HTTP, DNS, browsers, and request-response cycle"
+phase: "phase-1"
+order: 2
+estimatedReadTime: 12
+difficulty: "beginner"
+tags: ["fundamentals", "http"]
+objectives:
+  - Understand the HTTP request-response cycle
+  - Explain how DNS resolves domain names
+  - Describe what happens when you type a URL
+---
+
+## The Request-Response Cycle
+
+Every time you visit a website, a series of events happens in milliseconds. Understanding this cycle is fundamental to backend development.
+
+```
+Browser                  Server
+  │                       │
+  │── GET / HTTP/1.1 ──►│
+  │                       │── query database
+  │                       │── render HTML
+  │◄── HTTP/1.1 200 ───│
+  │◄── <html>... ──────│
+  │                       │
+```
+
+## What Happens When You Type a URL
+
+1. **DNS Resolution** — Browser looks up `example.com` → `93.184.216.34`
+2. **TCP Connection** — Browser opens connection to server on port 443 (HTTPS)
+3. **TLS Handshake** — Secure connection established
+4. **HTTP Request** — Browser sends `GET / HTTP/1.1`
+5. **Server Processing** — Server handles request, queries database
+6. **HTTP Response** — Server returns HTML, CSS, JS
+7. **Browser Rendering** — Browser parses and displays the page
+
+## DNS Resolution
+
+When you type <code>example.com</code>, your browser needs to find the server's IP address. This is done through **DNS (Domain Name System)**.
+
+<Callout type="tip" title="Did you know?">
+DNS is often called the "phonebook of the internet" — it translates human-readable domain names into machine-readable IP addresses.
+</Callout>
+
+### DNS Lookup Steps
+
+1. **Browser cache** — Check if IP is already cached
+2. **OS cache** — Ask the operating system
+3. **Router cache** — Check the local router
+4. **ISP DNS server** — Query the Internet Service Provider
+5. **Root/TLD/Authoritative** — Walk the DNS hierarchy
+
+## HTTP in Action
+
+Here's what an actual HTTP exchange looks like:
+
+<CodeBlock
+  language="bash"
+  terminal
+  code={`curl -v https://api.example.com/users
+
+> GET /users HTTP/1.1
+> Host: api.example.com
+>
+< HTTP/1.1 200 OK
+< Content-Type: application/json
+<
+< [{"id": 1, "name": "Alice"}]`}
+/>
+
+## Summary
+
+- The **request-response cycle** is the foundation of web communication
+- **DNS** translates domain names to IP addresses
+- **HTTP** defines how requests and responses are formatted
+- **Every page load involves: DNS → TCP → TLS → HTTP → Processing → Response

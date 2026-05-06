@@ -1,0 +1,151 @@
+---
+title: "Database Fundamentals"
+description: "Relational vs NoSQL, when to use what"
+phase: "phase-4"
+order: 1
+estimatedReadTime: 12
+difficulty: "beginner"
+tags: ["database", "fundamentals"]
+objectives:
+  - Understand SQL vs NoSQL differences
+  - Learn ACID properties
+  - Understand the CAP theorem
+  - Know when to use which database type
+  - Learn basic data modeling
+---
+
+## SQL vs NoSQL
+
+The first decision in any backend project: **relational (SQL)** or **non-relational (NoSQL)**?
+
+| Aspect | SQL (Relational) | NoSQL (Document/Key-Value) |
+|--------|----------------------|---------------------------|
+| **Structure** | Fixed schema (tables) | Flexible schema (documents) |
+| **Query Language** | SQL (structured) | Varies (MQL, Cypher, etc.) |
+| **Scaling** | Vertical (bigger machine) | Horizontal (more machines) |
+| **Best For** | Complex relationships, transactions | Unstructured data, rapid iteration |
+| **Examples** | PostgreSQL, MySQL, SQLite | MongoDB, Redis, Cassandra |
+
+> **Rule of Thumb**: Start with SQL (PostgreSQL) unless you have a specific reason not to. It's more versatile.
+
+## ACID Properties
+
+SQL databases guarantee **ACID** transactions:
+
+| Letter | Property | What it means |
+|--------|----------|---------------|
+| **A** | Atomicity | All or nothing — transaction either fully completes or fully rolls back |
+| **C** | Consistency | Data moves from one valid state to another |
+| **I** | Isolation | Concurrent transactions don't interfere with each other |
+| **D** | Durability | Once committed, data survives power loss/crashes |
+
+```javascript
+// Example: transferring money (atomic operation)
+await db.transaction(async (trx) => {
+  await trx.users.update(/* deduct from Alice */);
+  await trx.users.update(/* add to Bob */);
+  // If either fails, BOTH are rolled back — atomicity!
+});
+```
+
+## The CAP Theorem
+
+Distributed databases can only guarantee **2 of 3** properties:
+
+| Property | Meaning |
+|----------|---------|
+| **C** | Consistency (all nodes see same data) |
+| **A** | Availability (every request gets a response) |
+| **P** | Partition tolerance (system works despite network failures) |
+
+```
+SQL databases:        CA (CP when partitions occur)
+  └── Consistent + Available (no partitions)
+
+NoSQL databases:
+  ├── Cassandra:    AP (eventual consistency)
+  ├── MongoDB:      CP (consistency over availability)
+  └── Redis:        CP (in-memory, consistent)
+```
+
+## Relational Model Basics
+
+### Tables, Rows, Columns
+
+```sql
+-- Users table
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Posts table (with foreign key)
+CREATE TABLE posts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  title VARCHAR(255) NOT NULL,
+  content TEXT
+);
+```
+
+### Relationships
+
+| Type | Example |
+|------|---------|
+| **One-to-One** | User → Profile |
+| **One-to-Many** | User → Posts |
+| **Many-to-Many** | Posts ↔ Tags (via junction table) |
+
+## Document Model Basics (NoSQL)
+
+### Documents (JSON-like)
+
+```json
+// A user document in MongoDB
+{
+  "_id": "507f1f77bcf86cd799439011",
+  "email": "alice@example.com",
+  "name": "Alice",
+  "posts": [
+    { "title": "Hello World", "content": "..." }
+  ],
+  "createdAt": "2024-01-01T00:00:00Z"
+}
+```
+
+### Pros & Cons
+
+| ✅ Pros | ❌ Cons |
+|--------|--------|
+| Flexible schema — add fields anytime | No JOINs (must embed or reference) |
+| Fast reads/writes | Eventual consistency (sometimes) |
+| JSON-native (matches JS) | No transactions across documents (usually) |
+| Great for prototyping | Harder to enforce data integrity |
+
+## When to Use Which?
+
+### Use SQL (PostgreSQL) When:
+
+- Data has clear relationships
+- You need strong consistency (banking, e-commerce)
+- Schema is relatively stable
+- You need complex queries with JOINs
+
+### Use NoSQL (MongoDB) When:
+
+- Rapid prototyping / changing requirements
+- Hierarchical data that fits in documents
+- Massive horizontal scaling needed
+- Schema flexibility is more important than consistency
+
+> **Modern Approach**: Many teams use **both** — PostgreSQL for transactional data, Redis for caching, maybe MongoDB for specific use cases.
+
+## Summary
+
+- **SQL (PostgreSQL)** = structured, relational, ACID-compliant
+- **NoSQL (MongoDB)** = flexible, scalable, schema-less
+- **ACID** = Atomicity, Consistency, Isolation, Durability
+- **CAP** = Consistency, Availability, Partition tolerance (pick 2 of 3)
+- **Start with PostreSQL** unless you have a specific reason not to

@@ -1,0 +1,446 @@
+---
+title: "Cloud Deployment Strategies"
+phase: 7
+phaseName: "DevOps & Deployment"
+lesson: 3
+slug: "cloud-deployment"
+description: "Deploy backend applications to major cloud providers (AWS, GCP, Azure) using various strategies including VMs, containers, and serverless."
+objectives:
+  - "Compare cloud deployment options (VM, Containers, Serverless)"
+  - "Deploy to AWS using EC2, ECS, and Lambda"
+  - "Deploy to Google Cloud Platform"
+  - "Deploy to Azure"
+  - "Configure load balancers and auto-scaling"
+  - "Implement blue-green and canary deployments"
+keywords:
+  - "cloud deployment"
+  - "aws"
+  - "gcp"
+  - "azure"
+  - "ec2"
+  - "lambda"
+  - "serverless"
+  - "kubernetes"
+---
+
+# Cloud Deployment Strategies
+
+Cloud deployment involves running applications on infrastructure provided by cloud service providers. Each provider offers multiple deployment options with different trade-offs.
+
+## Cloud Deployment Models
+
+### Infrastructure as a Service (IaaS)
+Rent virtual machines and manage everything (OS, middleware, runtime).
+
+**Examples**: AWS EC2, Google Compute Engine, Azure VMs
+
+### Platform as a Service (PaaS)
+Deploy code to a managed platform; provider handles infrastructure.
+
+**Examples**: Heroku, AWS Elastic Beanstalk, Google App Engine
+
+### Container as a Service (CaaS)
+Deploy containerized applications to managed container platforms.
+
+**Examples**: AWS ECS, Google Kubernetes Engine, Azure Container Instances
+
+### Function as a Service (FaaS/Serverless)
+Deploy individual functions that run in response to events.
+
+**Examples**: AWS Lambda, Google Cloud Functions, Azure Functions
+
+<Callout type="info">
+Choose deployment model based on control needs, operational overhead, and scaling requirements. Start with PaaS for simplicity, move to containers for flexibility, or serverless for event-driven workloads.
+</Callout>
+
+## AWS Deployment Options
+
+### 1. AWS EC2 (Elastic Compute Cloud)
+
+Deploy to virtual machines with full control.
+
+```bash
+# Install Node.js on EC2
+curl -sL https://rpm.nodesource.com/setup_20.x | sudo bash -
+sudo yum install -y nodejs
+
+# Clone and run application
+git clone https://github.com/user/my-app.git
+cd my-app
+npm ci --production
+node server.js
+```
+
+**Pros**: Full control, familiar environment
+**Cons**: Manual scaling, OS maintenance, limited managed services
+
+### 2. AWS Elastic Beanstalk
+
+PaaS solution that handles deployment, scaling, and health monitoring.
+
+```bash
+# Install EB CLI
+pip install awsebcli
+
+# Initialize and deploy
+eb init -p node.js-20 my-app
+eb create my-app-prod
+eb deploy
+```
+
+`.ebextensions/01_nodecommand.config`:
+```yaml
+option_settings:
+  aws:elasticbeanstalk:container:nodejs:
+    NodeCommand: "npm start"
+    ProxyServer: nginx
+```
+
+### 3. AWS ECS (Elastic Container Service)
+
+Run Docker containers on managed cluster.
+
+`ecs-task-definition.json`:
+```json
+{
+  "family": "my-app",
+  "networkMode": "awsvpc",
+  "containerDefinitions": [
+    {
+      "name": "app",
+      "image": "my-app:latest",
+      "portMappings": [
+        {
+          "containerPort": 3000,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        { "name": "NODE_ENV", "value": "production" }
+      ]
+    }
+  ],
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512"
+}
+```
+
+### 4. AWS Lambda (Serverless)
+
+Deploy functions that run on-demand.
+
+```javascript
+// handler.js
+exports.handler = async (event) => {
+  const response = {
+    statusCode: 200,
+    body: JSON.stringify({ message: 'Hello from Lambda!' }),
+  };
+  return response;
+};
+```
+
+```bash
+# Package and deploy with AWS SAM
+sam init --runtime nodejs20.x --name my-api
+sam build
+sam deploy --guided
+```
+
+## Google Cloud Platform
+
+### Google App Engine
+
+```yaml
+# app.yaml
+runtime: nodejs20
+env: standard
+
+instance_class: F2
+
+automatic_scaling:
+  min_instances: 1
+  max_instances: 10
+
+handlers:
+  - url: /.*
+    script: auto
+```
+
+```bash
+gcloud app deploy
+```
+
+### Google Cloud Run
+
+Deploy containerized applications with automatic scaling.
+
+```bash
+# Build and push to Google Container Registry
+gcloud builds submit --tag gcr.io/PROJECT-ID/my-app
+
+# Deploy to Cloud Run
+gcloud run deploy my-app \
+  --image gcr.io/PROJECT-ID/my-app \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated
+```
+
+## Azure Deployment
+
+### Azure App Service
+
+```bash
+# Install Azure CLI
+curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+
+# Login and create app
+az login
+az webapp up --sku F1 --name my-app --runtime "NODE|20-lts"
+```
+
+### Azure Container Instances
+
+```bash
+# Deploy container
+az container create \
+  --resource-group my-rg \
+  --name my-app \
+  --image my-app:latest \
+  --dns-name-label my-app \
+  --ports 3000
+```
+
+## Load Balancing & Auto-Scaling
+
+### Application Load Balancer (AWS)
+
+```javascript
+// Configure target group with health check
+const healthCheck = {
+  path: '/health',
+  interval: 30,
+  timeout: 5,
+  healthyThreshold: 2,
+  unhealthyThreshold: 3,
+};
+```
+
+### Auto-Scaling Configuration
+
+```yaml
+# AWS Auto Scaling
+MinCapacity: 2
+MaxCapacity: 10
+DesiredCapacity: 2
+
+ScalingPolicy:
+  TargetValue: 70.0  # Target CPU utilization
+  PredefinedMetricSpecification:
+    PredefinedMetricType: ASGAverageCPUUtilization
+```
+
+## Deployment Strategies
+
+### Blue-Green Deployment
+
+```
+Production Traffic
+      ↓
+   [Blue] ← Current Version
+   
+Deploy to Green:
+      ↓
+   [Blue] [Green] ← New Version
+   
+Switch Traffic:
+      ↓
+   [Blue] [Green]
+      ↓
+   (Traffic → Green)
+   
+Remove Blue:
+      ↓
+   [Green] ← Now Production
+```
+
+### Canary Deployment
+
+Gradually shift traffic to new version.
+
+```yaml
+# Kubernetes canary deployment
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-app
+spec:
+  rules:
+  - host: myapp.com
+    http:
+      paths:
+      - path: /
+        backend:
+          service:
+            name: my-app-stable
+            port:
+              number: 80
+---
+# Canary service (10% traffic)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-app-canary
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+```
+
+<Callout type="tip">
+Start with simple deployment strategies. Blue-green is easier to implement than canary. Use feature flags for fine-grained control over feature rollout.
+</Callout>
+
+## Database Considerations
+
+### Managed Databases
+
+| Provider | Service | Type |
+|----------|---------|------|
+| AWS | RDS | PostgreSQL, MySQL, SQL Server |
+| AWS | DynamoDB | NoSQL |
+| GCP | Cloud SQL | PostgreSQL, MySQL |
+| GCP | Firestore | NoSQL |
+| Azure | Azure Database | PostgreSQL, MySQL |
+
+### Connection Handling
+
+```javascript
+// Use connection pooling in cloud environments
+const { Pool } = require('pg');
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 20,  // Maximum connections
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 2000,
+});
+
+// Handle pool errors
+pool.on('error', (err) => {
+  console.error('Unexpected database pool error', err);
+});
+```
+
+## Environment Configuration
+
+### Using Environment Variables
+
+```bash
+# AWS Systems Manager Parameter Store
+aws ssm put-parameter \
+  --name /my-app/prod/DATABASE_URL \
+  --value "postgresql://..." \
+  --type SecureString
+
+# Retrieve in application
+const { SSM } = require('aws-sdk');
+const ssm = new SSM();
+
+const getParam = async (name) => {
+  const result = await ssm.getParameter({ 
+    Name: name, 
+    WithDecryption: true 
+  }).promise();
+  return result.Parameter.Value;
+};
+```
+
+## Monitoring & Logging
+
+### CloudWatch (AWS)
+
+```javascript
+const AWS = require('aws-sdk');
+const cloudwatch = new AWS.CloudWatch();
+
+// Custom metric
+const publishMetric = async () => {
+  await cloudwatch.putMetricData({
+    Namespace: 'MyApp',
+    MetricData: [{
+      MetricName: 'RequestCount',
+      Value: 1,
+      Unit: 'Count',
+      Dimensions: [{ Name: 'Environment', Value: 'Production' }]
+    }]
+  }).promise();
+};
+```
+
+### Structured Logging
+
+```javascript
+// Use JSON logging in cloud
+const logger = {
+  info: (message, meta = {}) => {
+    console.log(JSON.stringify({
+      level: 'info',
+      message,
+      timestamp: new Date().toISOString(),
+      ...meta
+    }));
+  },
+  error: (message, error) => {
+    console.error(JSON.stringify({
+      level: 'error',
+      message,
+      timestamp: new Date().toISOString(),
+      error: error?.message,
+      stack: error?.stack
+    }));
+  }
+};
+```
+
+## Exercise: Deploy to Cloud Run
+
+Deploy a simple Express API to Google Cloud Run:
+
+```javascript
+// server.js
+const express = require('express');
+const app = express();
+const PORT = process.env.PORT || 8080;
+
+app.get('/', (req, res) => {
+  res.json({ message: 'Deployed to Cloud Run!' });
+});
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'healthy' });
+});
+
+app.listen(PORT, () => {
+  console.log(`Listening on port ${PORT}`);
+});
+```
+
+**Steps:**
+1. Create Dockerfile
+2. Build and push to Container Registry
+3. Deploy to Cloud Run
+4. Verify deployment with health check
+
+## Summary
+
+Cloud deployment offers flexibility and scalability. Key takeaways:
+
+- Choose the right deployment model for your needs
+- Use managed services to reduce operational overhead
+- Implement proper monitoring and logging
+- Use blue-green or canary deployments for safer releases
+- Handle database connections and environment configuration properly
+
+This completes Phase 7! You now understand Docker, CI/CD, and cloud deployment strategies. Next, we'll dive into testing fundamentals in Phase 8.

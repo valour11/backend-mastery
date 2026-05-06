@@ -1,0 +1,177 @@
+---
+title: "OAuth & Social Auth"
+description: "Google, GitHub, and third-party authentication"
+phase: "phase-5"
+order: 3
+estimatedReadTime: 18
+difficulty: "advanced"
+tags: ["oauth", "social-auth"]
+objectives:
+  - Understand OAuth 2.0 flows
+  - Implement Google OAuth with Passport.js
+  - Handle callbacks and profile data
+  - Secure OAuth routes
+  - Manage OAuth sessions
+---
+
+## What is OAuth 2.0?
+
+**OAuth 2.0** lets users login with third-party providers (Google, GitHub, etc.) without sharing their password.
+
+> **Key Concept**: Your app gets an **access token** to act on behalf of the user — but never sees their password.
+
+## OAuth Flows
+
+| Flow | Use When | Example |
+|------|----------|---------|
+| **Authorization Code** | Server-side apps (most common) | Google Login |
+| **Implicit** | SPAs (deprecated — use Authorization Code instead) | Old SPAs |
+| **Client Credentials** | Server-to-server (no user) | Microservices |
+| **Password Grant** | First-party mobile apps (deprecated) | Native apps |
+
+> **Use Authorization Code Flow** for almost everything today.
+
+## Authorization Code Flow (with PKCE)
+
+```
+┌─────────┐ 1. Click "Login with Google" ┌──────────┐
+│  User   │ ───────────────────────────────▶│  Your    │
+│         │                                   │  App     │
+└─────────┘                                   └──────────┘
+                                                     │
+                                                     ▼
+                                            ┌──────────┐
+                                            │  Google   │
+                                            │  (OAuth    │
+                                            │  Server)  │
+                                            └──────────┘
+    2. Redirect to Google for authorization
+┌─────────┐  GET accounts.google.com/o/oauth2/v2/auth ┌──────────┐
+│  User   │ ───────────────────────────────────▶│  Google   │
+│         │◀─── Redirect back with code ─────────│  Server   │
+└─────────┘                                   └──────────┘
+    3. Exchange code for tokens (server-to-server)
+┌──────────┐  POST oauth2.googleapis.com/token  ┌──────────┐
+│  Your    │ ───────────────────────────▶│  Google   │
+│  App     │◀─── { access_token, id_token } ───│  Server   │
+└──────────┘                                   └──────────┘
+```
+
+## Implementing with Passport.js
+
+### Installation:
+
+```bash
+npm install passport passport-google-oauth20 express-session
+```
+
+### Setup:
+
+```javascript
+import passport from "passport";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+import session from "express-session";
+
+// Session middleware (required for Passport)
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false
+}));
+
+// Initialize Passport
+app.use(passport.initialize());
+app.use(passport.session());
+
+// Configure Google Strategy
+passport.use(new GoogleStrategy(
+  {
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: "/auth/google/callback"
+  },
+  async (accessToken, refreshToken, profile, done) => {
+    // This runs after Google authenticates the user
+    try {
+      let user = await db.findUserByGoogleId(profile.id);
+      
+      if (!user) {
+        // First time: create user
+        user = await db.createUser({
+          googleId: profile.id,
+          email: profile.emails[0].value,
+          name: profile.displayName,
+        });
+      }
+      
+      return done(null, user);  // Attach user to req.user
+    } catch (err) {
+      return done(err);
+    }
+  }
+));
+
+// Serialize user (what to store in session)
+passport.serializeUser((user, done) => {
+  done(null, user.id);
+});
+
+// Deserialize user (get user from session)
+passport.deserializeUser(async (id, done) => {
+  const user = await db.findUserById(id);
+  done(null, user);
+});
+```
+
+### Routes:
+
+```javascript
+// 1. Initiate OAuth flow
+app.get("/auth/google",
+  passport.authenticate("google", { scope: ["profile", "email"] })
+);
+
+// 2. Callback (Google redirects here)
+app.get("/auth/google/callback",
+  passport.authenticate("google", { failureRedirect: "/login" }),
+  (req, res) => {
+    // Success! User is attached to req.user
+    res.redirect("/dashboard");
+  }
+);
+
+// Logout
+app.get("/logout", (req, res) => {
+  req.logout((err) => {
+    res.redirect("/");
+  });
+});
+
+// Protected route
+app.get("/dashboard", (req, res) => {
+  if (!req.isAuthenticated()) {
+    return res.redirect("/login");
+  }
+  res.json({ user: req.user });
+});
+```
+
+## Environment Variables:
+
+```bash
+# .env
+GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GOCSPX-abc123
+SESSION_SECRET=super-secret-session-key
+```
+
+> **Get credentials at**: [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → Credentials.
+
+## Summary#
+
+- **OAuth 2.0** = delegate authentication to third-party providers
+- **Authorization Code Flow** = standard for server-side apps
+- **Passport.js** = middleware that handles OAuth flows
+- **Google Strategy** = `passport-google-oauth20`
+- **Session** = required for Passport.js to maintain login state
+- **Scopes** = what data you're requesting (`profile`, `email`, etc.)

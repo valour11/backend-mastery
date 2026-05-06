@@ -1,0 +1,171 @@
+---
+title: "Introduction to Node.js"
+description: "Runtime, event loop, and built-in modules"
+phase: "phase-3"
+order: 1
+estimatedReadTime: 12
+difficulty: "beginner"
+tags: ["nodejs", "runtime"]
+objectives:
+  - Understand what Node.js is and why it matters
+  - Learn about the event loop and non-blocking I/O
+  - Use built-in modules (fs, path, http)
+  - Understand npm and package.json
+  - Run Node.js scripts
+---
+
+## What is Node.js?
+
+**Node.js** is a JavaScript runtime built on Chrome's V8 engine. It allows you to run JavaScript **outside the browser** — on servers, in CLIs, and in desktop apps.
+
+```
+Browser JavaScript        vs        Node.js JavaScript
+┌─────────────────┐                  ┌─────────────────┐
+│ DOM, window    │                  │ fs, path, http  │
+│ fetch, alert    │                  │ process, Buffer  │
+│ document.querySelector│                  │ No DOM at all!  │
+└─────────────────┘                  └─────────────────┘
+```
+
+> **Key Insight**: Node.js uses the same JavaScript engine as Chrome, but provides different APIs. No DOM, no `window` — instead you get file system access, networking, and more.
+
+## The Event Loop
+
+Node.js is **single-threaded** but handles concurrency via the **event loop**. This is what makes it efficient for I/O-heavy workloads.
+
+```javascript
+console.log("1. Start");
+
+setTimeout(() => {
+  console.log("3. Timeout (macrotask)");
+}, 0);
+
+Promise.resolve().then(() => {
+  console.log("2. Promise (microtask)");
+});
+
+console.log("4. End");
+
+// Output: 1. Start → 4. End → 2. Promise → 3. Timeout
+```
+
+### Event Loop Priority
+
+| Priority | Type | Examples |
+|----------|------|----------|
+| 1 (highest) | Microtasks | `Promise.then`, `process.nextTick` |
+| 2 | Macrotasks | `setTimeout`, `setInterval`, I/O callbacks |
+| 3 (lowest) | `setImmediate` | Node.js specific |
+
+> **Why it matters**: Promises execute before `setTimeout(..., 0)` — even though the timeout is 0ms!
+
+## Built-in Modules
+
+Node.js ships with dozens of built-in modules. Here are the essential ones:
+
+### fs (File System)
+
+```javascript
+import { readFile, writeFile } from "fs";
+
+// Asynchronous (non-blocking)
+readFile("data.txt", "utf8", (err, data) => {
+  if (err) throw err;
+  console.log(data);
+});
+
+// Promisified version (recommended)
+import { readFile } from "fs/promises";
+
+try {
+  const data = await readFile("data.txt", "utf8");
+  console.log(data);
+} catch (err) {
+  console.error("Failed to read file:", err.message);
+}
+```
+
+### path (Path Handling)
+
+```javascript
+import path from "path";
+
+const fullPath = path.join(__dirname, "data", "file.txt");
+// → /app/data/file.txt (on Linux/Mac)
+// → C:\app\data\file.txt (on Windows)
+
+const ext = path.extname("image.png"); // ".png"
+const name = path.basename("image.png"); // "image.png"
+```
+
+### http (HTTP Server)
+
+```javascript
+import http from "http";
+
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end("Hello from Node.js!");
+});
+
+server.listen(3000, () => {
+  console.log("Server running at http://localhost:3000");
+});
+```
+
+## npm & package.json
+
+**npm** (Node Package Manager) comes with Node.js. It's how you install third-party packages.
+
+### package.json Basics
+
+```json
+{
+  "name": "my-backend-app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}
+```
+
+| Script | Command | Purpose |
+|--------|----------|----------|
+| `npm start` | `node index.js` | Run the app |
+| `npm run dev` | `node --watch index.js` | Dev mode with auto-reload |
+| `npm install` | Install all dependencies | |
+| `npm install express` | Add a package | |
+
+> **Tip**: Use `node --watch` (Node 18+) for auto-reload during development — no need for nodemon!
+
+## Running Node.js Scripts
+
+```bash
+# Run a file
+node index.js
+
+# Run with watch mode (auto-restart on changes)
+node --watch index.js
+
+# Check Node.js version
+node --version
+
+# Run with environment variable
+PORT=3000 node index.js
+```
+
+## Summary
+
+- **Node.js** = JavaScript runtime for servers (built on V8)
+- **Event loop** enables single-threaded concurrency
+- **Built-in modules**: `fs`, `path`, `http`, `process`, etc.
+- **npm** manages third-party packages via `package.json`
+- **Async by default**: Use `await`, Promises, or callbacks for I/O operations

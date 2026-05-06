@@ -1,0 +1,204 @@
+---
+title: "MongoDB & Mongoose"
+description: "Document databases and ODM patterns"
+phase: "phase-4"
+order: 3
+estimatedReadTime: 16
+difficulty: "intermediate"
+tags: ["mongodb", "nosql"]
+objectives:
+  - Understand document database concepts
+  - Perform CRUD operations in MongoDB
+  - Use Mongoose for schema validation
+  - Write aggregation pipelines
+  - Know when to choose MongoDB vs SQL
+---
+
+## What is MongoDB?
+
+**MongoDB** is a document-oriented NoSQL database. Instead of tables and rows, it stores **documents** (JSON-like BSON format) in **collections**.
+
+```
+SQL (PostgreSQL)              MongoDB
+┌──────────────┐             ┌──────────────┐
+│ Database     │             │ Database     │
+├──────────────┤             ├──────────────┤
+│ Table: users │             │ Collection: users │
+│ Row          │   →         │ Document     │
+│ Row          │             │ Document     │
+└──────────────┘             └──────────────┘
+```
+
+> **Key Difference**: SQL = rigid schema, MongoDB = flexible schema.
+
+## CRUD with MongoDB Shell
+
+### CREATE (Insert)
+
+```javascript
+// Insert one document
+db.users.insertOne({
+  email: "alice@example.com",
+  name: "Alice",
+  age: 25,
+  tags: ["nodejs", "mongodb"]
+});
+
+// Insert many
+db.posts.insertMany([
+  { title: "Hello", content: "...", userId: ObjectId("...") },
+  { title: "World", content: "...", userId: ObjectId("...") }
+]);
+```
+
+### READ (Find)
+
+```javascript
+// Find all
+db.users.find();
+
+// Find with filter
+db.users.find({ name: "Alice" });
+
+// Find one
+db.users.findOne({ email: "alice@example.com" });
+
+// With projection (specific fields)
+db.users.find({}, { name: 1, email: 1, _id: 0 });
+
+// With sorting and limit
+db.posts.find().sort({ createdAt: -1 }).limit(10);
+```
+
+### UPDATE
+
+```javascript
+// Update one
+db.users.updateOne(
+  { email: "alice@example.com" },
+  { $set: { name: "Alice Smith", updatedAt: new Date() } }
+);
+
+// Update many
+db.posts.updateMany(
+  { published: false },
+  { $set: { published: true } }
+);
+```
+
+### DELETE
+
+```javascript
+// Delete one
+db.users.deleteOne({ email: "alice@example.com" });
+
+// Delete many
+db.posts.deleteMany({ published: false });
+```
+
+## Mongoose ODM
+
+**Mongoose** is an ODM (Object Document Mapper) for MongoDB — like an ORM but for NoSQL.
+
+### Defining Schemas
+
+```javascript
+import mongoose from "mongoose";
+
+const userSchema = new mongoose.Schema({
+  email: {
+    type: String,
+    required: true,
+    unique: true,
+    lowercase: true,
+    trim: true,
+  },
+  name: { type: String, required: true },
+  age: { type: Number, min: 18, max: 120 },
+  tags: [{ type: String }],
+  isAdmin: { type: Boolean, default: false },
+  createdAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+
+// Virtual field (not stored in DB)
+userSchema.virtual("displayName").get(function() {
+  return this.name;
+});
+
+export const User = mongoose.model("User", userSchema);
+```
+
+### Using Mongoose Models
+
+```javascript
+// Create
+const user = await User.create({
+  email: "alice@example.com",
+  name: "Alice",
+  age: 25
+});
+
+// Find
+const users = await User.find({ isAdmin: false }).limit(10);
+const user = await User.findOne({ email: "alice@example.com" });
+
+// Update
+await User.updateOne(
+  { email: "alice@example.com" },
+  { $set: { name: "Alice Smith" } }
+);
+
+// Delete
+await User.deleteOne({ email: "alice@example.com" });
+```
+
+## Aggregation Pipeline
+
+MongoDB's powerful way to process documents:
+
+```javascript
+// Get average age by admin status
+const result = await User.aggregate([
+  { $group: {
+    _id: "$isAdmin",
+    avgAge: { $avg: "$age" },
+    count: { $sum: 1 }
+  }},
+  { $sort: { _id: 1 } }
+]);
+
+// Join with posts (lookup)
+const usersWithPosts = await User.aggregate([
+  { $lookup: {
+    from: "posts",
+    localField: "_id",
+    foreignField: "userId",
+    as: "posts"
+  }},
+  { $project: {
+    name: 1,
+    email: 1,
+    postCount: { $size: "$posts" }
+  }}
+]);
+```
+
+## When to Use MongoDB vs PostgreSQL?
+
+| Use MongoDB When | Use PostgreSQL When |
+|----------------------|--------------------------|
+| Rapid prototyping | Strong data integrity needed |
+| Flexible schema required | Complex relationships |
+| JSON-native data | ACID transactions across tables |
+| Simple queries | Complex JOINs needed |
+| Horizontal scaling priority | Vertical scaling is fine |
+
+> **Modern Approach**: Many apps use **both** — PostgreSQL for core data, MongoDB for specific use cases (e.g., logs, events).
+
+## Summary
+
+- **MongoDB** = document database, flexible schema
+- **CRUD** uses `insertOne/find/updateOne/deleteOne` (and `Many` variants)
+- **Mongoose** = ODM that adds schemas and validation
+- **Aggregation pipeline** = MongoDB's way of processing/transforming data
+- **Choose MongoDB** for flexibility, **PostgreSQL** for relationships and integrity

@@ -1,0 +1,228 @@
+---
+title: "Prisma ORM"
+description: "Type-safe database access with Prisma"
+phase: "phase-4"
+order: 4
+estimatedReadTime: 18
+difficulty: "intermediate"
+tags: ["prisma", "orm"]
+objectives:
+  - Understand what Prisma is and why to use it
+  - Define schemas with Prisma Schema Language
+  - Run migrations safely
+  - Query data with type-safe Prisma Client
+  - Handle relations and transactions
+---
+
+## What is Prisma?
+
+**Prisma** is a next-generation ORM for Node.js and TypeScript. It provides:
+- **Type-safe queries** — autocomplete for your database
+- **Schema as source of truth** — single file defines your data model
+- **Automated migrations** — track schema changes over time
+- **Supports multiple databases** — PostgreSQL, MySQL, SQLite, MongoDB
+
+> **Why Prisma?** It catches query errors at compile-time, not runtime. Your IDE autocompletes database queries!
+
+## Prisma Schema
+
+Define your data model in `schema.prisma`:
+
+```prisma
+// schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  password  String
+  isAdmin   Boolean  @default(false)
+  posts     Post[]    // Relation: one user has many posts
+  createdAt DateTime @default(now())
+
+  @@map("users")  // Table name in DB
+}
+
+model Post {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String?  // Optional field (nullable)
+  published Boolean  @default(false)
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  Int
+  createdAt DateTime @default(now())
+
+  @@map("posts")
+}
+```
+
+## Migrations
+
+```bash
+# Install Prisma
+npm install prisma --save-dev
+npm install @prisma/client
+
+# Initialize Prisma in your project
+npx prisma init
+
+# After editing schema.prisma, create a migration
+npx prisma migrate dev --name init
+
+# Apply pending migrations in production
+npx prisma migrate deploy
+
+# Open Prisma Studio (GUI for your database)
+npx prisma studio
+```
+
+## Prisma Client Queries
+
+### CREATE
+
+```javascript
+import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
+
+// Create a single user
+const user = await prisma.user.create({
+  data: {
+    email: "alice@example.com",
+    name: "Alice",
+    password: "hashed_password"
+  }
+});
+
+// Create with nested relation
+const post = await prisma.post.create({
+  data: {
+    title: "Hello World",
+    content: "First post!",
+    author: {
+      connect: { email: "alice@example.com" }  // Connect to existing user
+    }
+  }
+});
+```
+
+### READ
+
+```javascript
+// Find all users
+const users = await prisma.user.findMany();
+
+// Find with filter
+const adminUsers = await prisma.user.findMany({
+  where: { isAdmin: true }
+});
+
+// Find unique (by unique field)
+const user = await prisma.user.findUnique({
+  where: { email: "alice@example.com" },
+  include: { posts: true }  // Include related posts
+});
+
+// Pagination
+const posts = await prisma.post.findMany({
+  skip: 20,    // Offset
+  take: 10,    // Limit
+  orderBy: { createdAt: "desc" }
+});
+```
+
+### UPDATE
+
+```javascript
+// Update a single record
+const updatedUser = await prisma.user.update({
+  where: { email: "alice@example.com" },
+  data: { name: "Alice Smith" }
+});
+
+// Update many records
+const result = await prisma.post.updateMany({
+  where: { published: false },
+  data: { published: true }
+});
+```
+
+### DELETE
+
+```javascript
+// Delete one
+await prisma.user.delete({
+  where: { email: "alice@example.com" }
+});
+
+// Delete many
+await prisma.post.deleteMany({
+  where: { published: false }
+});
+```
+
+## Transactions
+
+```javascript
+// Atomic transaction (all or nothing)
+const result = await prisma.$transaction(async (tx) => {
+  const user = await tx.user.create({
+    data: { email: "bob@example.com", name: "Bob" }
+  });
+
+  await tx.post.create({
+    data: { title: "Bob's First Post", authorId: user.id }
+  });
+
+  return user;  // If either fails, both are rolled back
+});
+```
+
+## Relations
+
+```javascript
+// One-to-Many: User → Posts
+const userWithPosts = await prisma.user.findUnique({
+  where: { id: 1 },
+  include: { posts: true }  // Eager load
+});
+
+// Many-to-Many: Posts ↔ Tags
+model Post {
+  id    Int    @id @default(autoincrement())
+  tags  Tag[]  // Relation
+}
+
+model Tag {
+  id    Int    @id @default(autoincrement())
+  posts Post[]  // Relation
+}
+
+// Create with many-to-many
+await prisma.post.create({
+  data: {
+    title: "My Post",
+    tags: {
+      connect: [
+        { name: "javascript" },
+        { name: "nodejs" }
+      ]
+    }
+  }
+});
+```
+
+## Summary
+
+- **Prisma** = type-safe ORM for Node.js/TypeScript
+- **Schema file** (`schema.prisma`) defines your data model
+- **Migrations** track schema changes: `npx prisma migrate dev`
+- **Prisma Client** provides autocompleted, type-safe queries
+- **Transactions** with `prisma.$transaction()` for atomic operations

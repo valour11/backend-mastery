@@ -1,0 +1,325 @@
+---
+title: "JavaScript Essentials"
+description: "Variables, types, functions, and control flow"
+phase: "phase-2"
+order: 1
+estimatedReadTime: 15
+difficulty: "beginner"
+tags: ["javascript", "basics"]
+objectives:
+  - Understand variables (let, const, var)
+  - Work with JavaScript types and values
+  - Write functions and arrow functions
+  - Use control flow (if, switch, loops)
+  - Understand objects and arrays
+---
+
+## Why JavaScript for Backend?
+
+JavaScript isn't just for browsers anymore. With **Node.js**, JavaScript became a first-class backend language. Understanding JavaScript fundamentals is essential before diving into Node.js and Express.
+
+> **Did you know?** JavaScript is now used by 98% of websites on the client side, and millions of servers run it on the backend via Node.js.
+
+## Variables and Scoping
+
+### let and const (Modern JavaScript)
+
+```javascript
+// const: block-scoped, cannot be reassigned
+const API_KEY = "abc123";
+
+// let: block-scoped, can be reassigned
+let serverPort = 3000;
+serverPort = 8080; // ✅ OK - reassignment allowed
+
+// ❌ Error: const cannot be reassigned
+// API_KEY = "new-value"; // TypeError
+```
+
+| Keyword | Reassignable | Scoped | Hoisted | Use for |
+|---------|-------------|--------|---------|----------|
+| `const` | ❌ No | Block | ❌ No | Values that won't change |
+| `let` | ✓ Yes | Block | ❌ No | Values that will change |
+| `var` | ✓ Yes | Function | ✓ Yes | ❌ Avoid in modern JS |
+
+> **Best Practice**: Default to `const`. Only use `let` when you know the value will be reassigned. Never use `var` in modern code.
+
+## JavaScript Types
+
+JavaScript has 8 built-in types:
+
+```javascript
+// Primitive types
+const name = "Server";           // string
+const port = 3000;                // number (no int/float distinction)
+const isRunning = true;           // boolean
+const server = undefined;           // undefined
+const config = null;               // null
+const id = Symbol("server-id");    // symbol
+const bigNum = 9007199254740991n; // bigint
+
+// Reference type
+const config = {
+  host: "localhost",
+  port: 3000,
+};                              // object
+```
+
+### Type Coercion (Gotchas!)
+
+```javascript
+// JavaScript is dynamically typed with implicit coercion
+console.log(5 + "3");    // "53" (number + string → string)
+console.log(5 - "3");    // 2    (number - string → number)
+console.log("5" == 5);   // true (loose equality coerces)
+console.log("5" === 5);  // false (strict equality, no coercion)
+
+// ✅ Always use strict equality
+if (value === 5) { ... }
+if (value !== null) { ... }
+```
+
+## Functions
+
+### Function Declarations vs Expressions
+
+```javascript
+// Function declaration (hoisted - can use before definition)
+function startServer(port) {
+  console.log(`Server starting on port ${port}`);
+  return { status: "running", port };
+}
+
+// Function expression
+const stopServer = function(port) {
+  console.log(`Stopping server on port ${port}`);
+};
+
+// Arrow function (most common in modern JS)
+const createServer = (port, host = "localhost") => {
+  return { port, host, status: "created" };
+};
+
+// Immediately Invoked Function Expression (IIFE)
+(() => {
+  console.log("This runs immediately");
+})();
+```
+
+### Closures (Important for Backend!)
+
+A **closure** is when a function remembers variables from its parent scope:
+
+```javascript
+function createConnectionPool(maxConnections) {
+  let activeConnections = 0;
+
+  return {
+    connect() {
+      if (activeConnections >= maxConnections) {
+        return { error: "Pool exhausted" };
+      }
+      activeConnections++;
+      return { id: activeConnections, status: "connected" };
+    },
+    disconnect() {
+      activeConnections--;
+    },
+    getActive() {
+      return activeConnections;
+    }
+  };
+}
+
+const pool = createConnectionPool(10);
+pool.connect();  // { id: 1, status: "connected" }
+pool.getActive(); // 1 (closure remembers activeConnections)
+```
+
+> **Why it matters for backend**: Closures are used extensively in middleware, route handlers, and when creating factory functions in Node.js.
+
+## Control Flow
+
+### Conditionals
+
+```javascript
+const statusCode = 200;
+
+// if/else
+if (statusCode >= 500) {
+  console.log("Server error");
+} else if (statusCode >= 400) {
+  console.log("Client error");
+} else {
+  console.log("Success");
+}
+
+// switch
+switch (statusCode) {
+  case 200:
+    console.log("OK");
+    break;
+  case 404:
+    console.log("Not Found");
+    break;
+  default:
+    console.log("Other status");
+}
+
+// ternary (concise conditional)
+const message = statusCode === 200 ? "OK" : "Error";
+
+// short-circuit evaluation (truthy/falsy)
+const config = userConfig || defaultConfig;  // use default if falsy
+```
+
+### Loops
+
+```javascript
+const servers = ["web-01", "web-02", "api-01"];
+
+// for...of (iterate values - most common)
+for (const server of servers) {
+  console.log(`Checking ${server}...`);
+}
+
+// for...in (iterate keys/properties - use for objects)
+const config = { host: "localhost", port: 3000 };
+for (const key in config) {
+  console.log(`${key}: ${config[key]}`);
+}
+
+// for loop (when you need the index)
+for (let i = 0; i < servers.length; i++) {
+  console.log(`Server ${i}: ${servers[i]}`);
+}
+
+// forEach (array method)
+servers.forEach((server, index) => {
+  console.log(`Server ${index}: ${server}`);
+});
+
+// while loop (when you don't know iteration count)
+let attempts = 0;
+while (attempts < 3) {
+  attempts++;
+  console.log(`Attempt ${attempts}`);
+}
+```
+
+## Objects and Arrays
+
+### Objects
+
+```javascript
+// Object literal
+const server = {
+  host: "localhost",
+  port: 3000,
+  isRunning: true,
+  // Method shorthand
+  start() {
+    console.log("Server started");
+  },
+  // Computed property names
+  ["env-" + "prod"]: "production"
+};
+
+// Accessing properties
+console.log(server.host);        // dot notation
+console.log(server["host"]);     // bracket notation
+console.log(server["env-prod"]);  // computed keys need bracket
+
+// Destructuring (very common in backend code)
+const { host, port, isRunning: running } = server;
+console.log(host, port, running); // localhost, 3000, true
+
+// Spread operator (shallow copy)
+const serverCopy = { ...server, port: 8080 };
+```
+
+### Arrays
+
+```javascript
+const users = ["Alice", "Bob", "Charlie"];
+
+// Common array methods (essential for backend)
+const activeUsers = users.filter(user => user !== "Bob");
+const upperUsers = users.map(user => user.toUpperCase());
+const hasAdmin = users.some(user => user === "Admin");
+const allValid = users.every(user => user.length > 0);
+const found = users.find(user => user === "Alice");
+
+// Spread operator
+const allUsers = [...users, "Dave", "Eve"];
+
+// Destructuring
+const [first, second, ...rest] = users;
+console.log(first, second, rest); // Alice Bob ["Charlie"]
+```
+
+## Template Literals
+
+Template literals (backtick strings) are extensively used in backend for building URLs, queries, and log messages:
+
+```javascript
+const host = "localhost";
+const port = 3000;
+const protocol = "http";
+
+// String interpolation
+const url = `${protocol}://${host}:${port}/api/users`;
+console.log(url); // http://localhost:3000/api/users
+
+// Multi-line strings
+const sql = `
+  SELECT id, name, email
+  FROM users
+  WHERE status = 'active'
+`;
+
+// Tagged templates (used by some libraries like sql-template-strings)
+function sql(strings, ...values) {
+  return strings.reduce((result, str, i) => {
+    return result + str + (values[i] !== undefined ? values[i] : "");
+  }, "");
+}
+```
+
+## Error Handling Basics
+
+```javascript
+// try...catch (essential for backend)
+try {
+  const config = JSON.parse(process.env.CONFIG);
+  if (!config.database) {
+    throw new Error("Database config missing");
+  }
+} catch (error) {
+  console.error("Configuration error:", error.message);
+  process.exit(1);
+} finally {
+  console.log("Cleanup complete");
+}
+
+// Creating custom errors
+class DatabaseError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.name = "DatabaseError";
+    this.code = code;
+  }
+}
+
+throw new DatabaseError("Connection failed", "DB_CONN_ERR");
+```
+
+## Summary
+
+- Use `const` by default, `let` only when reassignment is needed
+- JavaScript is dynamically typed — be careful with implicit coercion
+- Arrow functions `() => {}` are the standard for modern JavaScript
+- **Closures** are fundamental — functions remember their parent scope
+- Destructuring and spread operator make working with objects/arrays concise
+- Template literals are essential for building strings in backend code
+- Always wrap risky code in `try...catch` blocks

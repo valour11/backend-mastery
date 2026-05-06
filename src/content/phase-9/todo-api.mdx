@@ -1,0 +1,497 @@
+---
+title: "Project: Todo API"
+phase: 9
+phaseName: "Capstone Projects"
+lesson: 1
+slug: "todo-api"
+description: "Build a complete RESTful Todo API with Node.js, Express, and PostgreSQL. Implements CRUD operations, validation, error handling, and testing."
+objectives:
+  - "Set up Express.js project with TypeScript"
+  - "Design PostgreSQL database schema for todos"
+  - "Implement CRUD endpoints (Create, Read, Update, Delete)"
+  - "Add input validation and error handling"
+  - "Implement pagination and filtering"
+  - "Write integration tests with Supertest"
+keywords:
+  - "todo api"
+  - "express"
+  - "postgresql"
+  - "crud"
+  - "rest api"
+  - "project"
+  - "typescript"
+---
+
+# Project: Todo API
+
+Build a production-ready Todo API that allows users to manage their todo items. This project consolidates concepts from all previous phases.
+
+## Project Overview
+
+```
+Todo API
+├── POST   /api/todos       → Create todo
+├── GET    /api/todos       → List todos (paginated)
+├── GET    /api/todos/:id   → Get single todo
+├── PUT    /api/todos/:id   → Update todo
+├── DELETE /api/todos/:id   → Delete todo
+└── PATCH  /api/todos/:id/complete → Toggle completion
+```
+
+## Prerequisites
+
+- Node.js 20+
+- PostgreSQL 16+
+- npm/pnpm
+- Postman or curl for testing
+
+## Step 1: Project Setup
+
+```bash
+# Create project directory
+mkdir todo-api && cd todo-api
+npm init -y
+
+# Install dependencies
+npm install express pg cors dotenv zod
+npm install -D typescript @types/express @types/pg @types/cors tsx jest supertest @types/jest
+
+# Initialize TypeScript
+npx tsc --init
+```
+
+`tsconfig.json` (key settings):
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true
+  }
+}
+```
+
+## Step 2: Database Schema
+
+```sql
+-- todos table
+CREATE TABLE todos (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  completed BOOLEAN DEFAULT false,
+  priority VARCHAR(20) DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
+  due_date DATE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes
+CREATE INDEX idx_todos_completed ON todos(completed);
+CREATE INDEX idx_todos_priority ON todos(priority);
+```
+
+`src/db.ts`:
+```typescript
+import { Pool } from 'pg';
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 20,
+  idleTimeoutMillis: 30000,
+});
+
+export default pool;
+```
+
+## Step 3: Validation with Zod
+
+`src/validation/todoSchema.ts`:
+```typescript
+import { z } from 'zod';
+
+export const createTodoSchema = z.object({
+  title: z.string().min(1).max(255),
+  description: z.string().max(1000).optional(),
+  priority: z.enum(['low', 'medium', 'high']).default('medium'),
+  due_date: z.string().date().optional()
+});
+
+export const updateTodoSchema = createTodoSchema.partial().omit({ title: true });
+```
+
+## Step 4: Todo Service
+
+`src/services/todoService.ts`:
+```typescript
+import pool from '../db';
+
+export interface Todo {
+  id: number;
+  title: string;
+  description?: string;
+  completed: boolean;
+  priority: string;
+  due_date?: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export async function createTodo(data: Omit<Todo, 'id' | 'created_at' | 'updated_at'>): Promise<Todo> {
+  const result = await pool.query(
+    `INSERT INTO todos (title, description, completed, priority, due_date)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING *`,
+    [data.title, data.description, data.completed, data.priority, data.due_date]
+  );
+  return result.rows[0];
+}
+
+export async function getTodos(page = 1, limit = 10, completed?: boolean): Promise<Todo[]> {
+  const offset = (page - 1) * limit;
+  let query = 'SELECT * FROM todos WHERE 1=1';
+  const params: any[] = [];
+  
+  if (completed !== undefined) {
+    params.push(completed);
+    query += ` AND completed = $${params.length}`;
+  }
+  
+  query += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+  params.push(limit, offset);
+  
+  const result = await pool.query(query, params);
+  return result.rows;
+}
+
+export async function getTodoById(id: number): Promise<Todo | null> {
+  const result = await pool.query('SELECT * FROM todos WHERE id = $1', [id]);
+  return result.rows[0] || null;
+}
+
+export async function updateTodo(id: number, data: Partial<Todo>): Promise<Todo | null> {
+  const fields = Object.keys(data).filter(key => data[key] !== undefined);
+  if (fields.length === 0) return null;
+  
+  const setClause = fields.map((field, i) => `${field} = $${i + 1}`).join(', ');
+  const values = fields.map(field => data[field]);
+  
+  const result = await pool.query(
+    `UPDATE todos SET ${setClause}, updated_at = CURRENT_TIMESTAMP WHERE id = $${fields.length + 1} RETURNING *`,
+    [...values, id]
+  );
+  return result.rows[0] || null;
+}
+
+export async function deleteTodo(id: number): Promise<boolean> {
+  const result = await pool.query('DELETE FROM todos WHERE id = $1', [id]);
+  return result.rowCount > 0;
+}
+```
+
+## Step 5: Express Routes
+
+`src/routes/todoRoutes.ts`:
+```typescript
+import express from 'express';
+import { createTodoSchema, updateTodoSchema } from '../validation/todoSchema';
+import * as todoService from '../services/todoService';
+
+const router = express.Router();
+
+// Create todo
+router.post('/', async (req, res, next) => {
+  try {
+    const validated = createTodoSchema.parse(req.body);
+    const todo = await todoService.createTodo(validated);
+    res.status(201).json(todo);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// List todos with pagination
+router.get('/', async (req, res, next) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 10;
+    const completed = req.query.completed === 'true' ? true : req.query.completed === 'false' ? false : undefined;
+    
+    const todos = await todoService.getTodos(page, limit, completed);
+    res.json({
+      data: todos,
+      page,
+      limit,
+      total: todos.length // Simplified; in real app, get total count
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get single todo
+router.get('/:id', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const todo = await todoService.getTodoById(id);
+    
+    if (!todo) return res.status(404).json({ error: 'Todo not found' });
+    res.json(todo);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Update todo
+router.put('/:id', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const validated = updateTodoSchema.parse(req.body);
+    const todo = await todoService.updateTodo(id, validated);
+    
+    if (!todo) return res.status(404).json({ error: 'Todo not found' });
+    res.json(todo);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Delete todo
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const deleted = await todoService.deleteTodo(id);
+    
+    if (!deleted) return res.status(404).json({ error: 'Todo not found' });
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Toggle completion
+router.patch('/:id/complete', async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const todo = await todoService.getTodoById(id);
+    if (!todo) return res.status(404).json({ error: 'Todo not found' });
+    
+    const updated = await todoService.updateTodo(id, { completed: !todo.completed });
+    res.json(updated);
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
+```
+
+## Step 6: Error Handling Middleware
+
+`src/middleware/errorHandler.ts`:
+```typescript
+import { Request, Response, NextFunction } from 'express';
+import { ZodError } from 'zod';
+
+export function errorHandler(err: Error, req: Request, res: Response, next: NextFunction) {
+  if (err instanceof ZodError) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: err.errors
+    });
+  }
+  
+  console.error(err.stack);
+  res.status(500).json({ error: 'Internal server error' });
+}
+```
+
+## Step 7: Main Application
+
+`src/app.ts`:
+```typescript
+import express from 'express';
+import cors from 'cors';
+import todoRoutes from './routes/todoRoutes';
+import { errorHandler } from './middleware/errorHandler';
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+// Routes
+app.use('/api/todos', todoRoutes);
+
+// Health check
+app.get('/health', (req, res) => {
+  res.json({ status: 'healthy' });
+});
+
+// Error handler (must be last middleware)
+app.use(errorHandler);
+
+export default app;
+```
+
+`src/server.ts`:
+```typescript
+import app from './app';
+import pool from './db';
+
+const PORT = process.env.PORT || 3000;
+
+const server = app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  server.close(() => {
+    pool.end();
+    console.log('Server closed');
+  });
+});
+```
+
+## Step 8: Integration Tests
+
+`src/__tests__/todoApi.test.ts`:
+```typescript
+import request from 'supertest';
+import app from '../app';
+import pool from '../db';
+
+beforeAll(async () => {
+  // Create tables
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS todos (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      description TEXT,
+      completed BOOLEAN DEFAULT false,
+      priority VARCHAR(20) DEFAULT 'medium',
+      due_date DATE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+});
+
+afterEach(async () => {
+  await pool.query('DELETE FROM todos');
+});
+
+afterAll(async () => {
+  await pool.query('DROP TABLE IF EXISTS todos');
+  await pool.end();
+});
+
+describe('Todo API', () => {
+  test('POST /api/todos creates a todo', async () => {
+    const response = await request(app)
+      .post('/api/todos')
+      .send({
+        title: 'Learn Backend',
+        description: 'Complete the course',
+        priority: 'high'
+      })
+      .expect(201);
+
+    expect(response.body).toHaveProperty('id');
+    expect(response.body.title).toBe('Learn Backend');
+    expect(response.body.completed).toBe(false);
+  });
+
+  test('GET /api/todos returns list', async () => {
+    // Create sample data
+    await request(app).post('/api/todos').send({ title: 'Todo 1' });
+    await request(app).post('/api/todos').send({ title: 'Todo 2' });
+
+    const response = await request(app)
+      .get('/api/todos')
+      .expect(200);
+
+    expect(response.body.data).toHaveLength(2);
+  });
+
+  test('GET /api/todos/:id returns single todo', async () => {
+    const createResponse = await request(app)
+      .post('/api/todos')
+      .send({ title: 'Test Todo' });
+
+    const response = await request(app)
+      .get(`/api/todos/${createResponse.body.id}`)
+      .expect(200);
+
+    expect(response.body.title).toBe('Test Todo');
+  });
+
+  test('PUT /api/todos/:id updates todo', async () => {
+    const createResponse = await request(app)
+      .post('/api/todos')
+      .send({ title: 'Original' });
+
+    const response = await request(app)
+      .put(`/api/todos/${createResponse.body.id}`)
+      .send({ title: 'Updated', completed: true })
+      .expect(200);
+
+    expect(response.body.title).toBe('Updated');
+    expect(response.body.completed).toBe(true);
+  });
+
+  test('DELETE /api/todos/:id deletes todo', async () => {
+    const createResponse = await request(app)
+      .post('/api/todos')
+      .send({ title: 'To Delete' });
+
+    await request(app)
+      .delete(`/api/todos/${createResponse.body.id}`)
+      .expect(204);
+
+    await request(app)
+      .get(`/api/todos/${createResponse.body.id}`)
+      .expect(404);
+  });
+});
+```
+
+## Step 9: Testing
+
+```bash
+# Run tests
+npx jest
+
+# Run with coverage
+npx jest --coverage
+```
+
+<Callout type="tip">
+This is a capstone project. Try adding features: user authentication, categories, due date reminders, or WebSocket real-time updates.
+</Callout>
+
+## Exercise: Extend the Todo API
+
+Add these features to your Todo API:
+
+1. **User Authentication**: Only authenticated users can manage their own todos
+2. **Categories**: Allow todos to belong to categories
+3. **Search**: Add search functionality by title/description
+4. **Sorting**: Allow sorting by due date, priority, or creation date
+5. **Rate Limiting**: Add rate limiting middleware
+
+## Summary
+
+You've built a complete RESTful Todo API with:
+
+- PostgreSQL database integration
+- CRUD operations with validation
+- Pagination and filtering
+- Proper error handling
+- Integration tests
+
+This project demonstrates your mastery of backend development concepts from all 9 phases. Great work!

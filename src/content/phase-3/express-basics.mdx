@@ -1,0 +1,180 @@
+---
+title: "Express.js Fundamentals"
+description: "Routing, middleware, and request handling"
+phase: "phase-3"
+order: 2
+estimatedReadTime: 15
+difficulty: "beginner"
+tags: ["express", "routing"]
+objectives:
+  - Set up an Express.js server
+  - Create routes (GET, POST, PUT, DELETE)
+  - Understand middleware and next()
+  - Use request and response objects
+  - Serve static files
+---
+
+## What is Express.js?
+
+**Express.js** is the most popular web framework for Node.js. It provides a thin layer of fundamental web application features without obscuring Node.js features.
+
+> **Did you know?** Express powers millions of web applications and APIs. It's the "standard library" of Node.js web development.
+
+## Setting Up Express
+
+### Installation
+
+```bash
+npm install express
+```
+
+### Basic Server
+
+```javascript
+import express from "express";
+const app = express();
+
+// Route handler
+app.get("/", (req, res) => {
+  res.send("Hello World!");
+});
+
+// Start server
+app.listen(3000, () => {
+  console.log("Server running on http://localhost:3000");
+});
+```
+
+## Routing
+
+Routing defines how your app responds to HTTP requests at different URLs.
+
+### HTTP Method Routes
+
+```javascript
+// GET - retrieve data
+app.get("/api/users", (req, res) => {
+  res.json([{ id: 1, name: "Alice" }]);
+});
+
+// POST - create data
+app.post("/api/users", (req, res) => {
+  const user = req.body;
+  res.status(201).json({ id: 2, ...user });
+});
+
+// PUT - replace data
+app.put("/api/users/:id", (req, res) => {
+  const { id } = req.params;
+  res.json({ id, ...req.body });
+});
+
+// DELETE - remove data
+app.delete("/api/users/:id", (req, res) => {
+  res.status(204).send();
+});
+```
+
+### Route Parameters
+
+```javascript
+// :id is a route parameter
+app.get("/api/users/:id", (req, res) => {
+  const { id } = req.params;
+  // Fetch user with this ID...
+  res.json({ id, name: "Alice" });
+});
+
+// Multiple parameters
+app.get("/api/orgs/:orgId/members/:userId", (req, res) => {
+  const { orgId, userId } = req.params;
+  res.json({ orgId, userId });
+});
+```
+
+| Pattern | Example URL | `req.params` |
+|---------|-------------|---------------|
+| `/users/:id` | `/users/123` | `{ id: "123" }` |
+| `/posts/:year/:month` | `/posts/2024/05` | `{ year: "2024", month: "05" }` |
+
+## Middleware
+
+**Middleware** functions are functions that have access to the request (`req`), response (`res`), and the `next()` function. They can:
+- Execute code
+- Modify req/res objects
+- End the request-response cycle
+- Call the next middleware
+
+```javascript
+// Custom middleware
+function logger(req, res, next) {
+  console.log(`${new Date().toISOString()} ${req.method} ${req.url}`);
+  next(); // IMPORTANT: call next() or request hangs!
+}
+
+app.use(logger);
+```
+
+### Built-in Middleware
+
+```javascript
+// Parse JSON bodies
+app.use(express.json());
+
+// Parse URL-encoded bodies
+app.use(express.urlencoded({ extended: true }));
+
+// Serve static files
+app.use(express.static("public"));
+```
+
+> **Common Mistake**: Forgetting to call `next()` in middleware — the request will hang forever!
+
+## Request & Response Objects
+
+### Request (`req`) Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `req.body` | any | Parsed request body (with `express.json()`) |
+| `req.params` | object | Route parameters |
+| `req.query` | object | Query string parameters |
+| `req.headers` | object | Request headers |
+| `req.method` | string | HTTP method |
+| `req.url` | string | Request URL |
+
+### Response (`res`) Methods
+
+| Method | Purpose |
+|--------|----------|
+| `res.send()` | Send plain text/html |
+| `res.json()` | Send JSON response |
+| `res.status()` | Set HTTP status code |
+| `res.redirect()` | Redirect to another URL |
+| `res.sendFile()` | Send a file |
+| `res.render()` | Render a template |
+
+## Error Handling
+
+```javascript
+// Error-handling middleware (4 parameters!)
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({
+    error: process.env.NODE_ENV === "production"
+      ? "Internal server error"
+      : err.message,
+  });
+});
+```
+
+> **Note**: Error-handling middleware must have **4 parameters** (`err, req, res, next`). Express detects it by the parameter count.
+
+## Summary
+
+- **Express.js** = minimal web framework for Node.js
+- **Routes** map HTTP methods + URLs to handler functions
+- **Middleware** processes requests in a pipeline via `next()`
+- **`req`** provides request data (body, params, query)
+- **`res`** sends the response (json, status, send)
+- **Error middleware** needs 4 parameters to be recognized

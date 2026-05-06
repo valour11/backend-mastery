@@ -1,0 +1,191 @@
+---
+title: "Authentication Fundamentals"
+description: "Sessions, tokens, and auth strategies"
+phase: "phase-5"
+order: 1
+estimatedReadTime: 14
+difficulty: "intermediate"
+tags: ["auth", "security"]
+objectives:
+  - Understand authentication vs authorization
+  - Learn session-based authentication
+  - Learn token-based authentication
+  - Know when to use which approach
+  - Set up basic session auth
+---
+
+## Authentication vs Authorization
+
+People often confuse these two — they're different:
+
+| Concept | Question | Example |
+|----------|-----------|---------|
+| **Authentication** | Who are you? | Login with email/password |
+| **Authorization** | What can you do? | Admin can delete users |
+
+> **Remember**: **Authn** = identity, **Authz** = permissions.
+
+## Session-Based Authentication
+
+Traditional approach — the server **remembers** the user.
+
+### How it works:
+
+```
+┌─────────┐   1. Login request      ┌─────────┐
+│ Browser  │ ──── POST /login ───▶│ Server  │
+│          │◀─── Set-Cookie: session─│         │
+│          │    (session stored on server)│         │
+└─────────┘                         └─────────┘
+    2. Subsequent requests:
+┌─────────┐   Cookie: session=abc123  ┌─────────┐
+│ Browser  │ ──── GET /profile ────▶│ Server  │
+│          │◀─── JSON response ────│         │
+└─────────┘                         └─────────┘
+```
+
+### Implementation with express-session:
+
+```javascript
+import session from "express-session";
+
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: process.env.NODE_ENV === "production" }
+}));
+
+// Login route
+app.post("/login", (req, res) => {
+  const { email, password } = req.body;
+  const user = await db.findUserByEmail(email);
+  
+  if (!user || !await bcrypt.compare(password, user.passwordHash)) {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+  
+  req.session.userId = user.id;  // Store in session
+  res.json({ message: "Logged in" });
+});
+
+// Protected route
+app.get("/profile", (req, res) => {
+  if (!req.session.userId) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  const user = await db.findUserById(req.session.userId);
+  res.json(user);
+});
+```
+
+> **Downside**: Sessions are stored in server memory by default — hard to scale across multiple servers.
+
+## Token-Based Authentication
+
+Modern approach — the client **proves** its identity with each request.
+
+### How it works:
+
+```
+┌─────────┐   1. Login → receive token ┌─────────┐
+│ Browser  │ ──── POST /login ───▶│ Server  │
+│          │◀─── { token: "abc.xyz.123" }──│         │
+└─────────┘                         └─────────┘
+    2. Subsequent requests:
+┌─────────┐   Authorization: Bearer abc.xyz.123 ┌─────────┐
+│ Browser  │ ──── GET /profile ────▶│ Server  │
+│          │◀─── JSON response ────│         │
+└─────────┘                         └─────────┘
+```
+
+### Simple token implementation:
+
+```javascript
+import crypto from "crypto";
+
+function generateToken() {
+  return crypto.randomBytes(32).toString("hex");
+}
+
+// Login
+app.post("/login", async (req, res) => {
+  const { email, password } = req.body;
+  const user = await db.findUserByEmail(email);
+  
+  if (!user || !await bcrypt.compare(password, user.passwordHash)) {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+  
+  const token = generateToken();
+  await db.storeToken(token, user.id);  // Store token
+  
+  res.json({ token });  // Send to client
+});
+
+// Middleware to verify
+function authMiddleware(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  
+  const token = authHeader.slice(7);
+  const userId = await db.findUserByToken(token);
+  
+  if (!userId) {
+    return res.status(401).json({ error: "Invalid token" });
+  }
+  
+  req.userId = userId;
+  next();
+}
+```
+
+## Sessions vs Tokens
+
+| Aspect | Sessions | Tokens (JWT) |
+|--------|----------|---------------|
+| **Storage** | Server-side | Client-side |
+| **Scalability** | Harder (server state) | Easier (stateless) |
+| **Mobile-friendly** | ❌ No (cookies) | ✓ Yes |
+| **Expiration** | Server-controlled | Embedded in token |
+| **Revocation** | Easy (delete session) | Harder (until expiry) |
+
+> **Rule of Thumb**: Use **sessions** for traditional web apps, **tokens** for APIs and mobile apps.
+
+## Basic Password Security
+
+### Never store plain passwords!
+
+```javascript
+import bcrypt from "bcrypt";
+
+// Hash password on registration
+app.post("/register", async (req, res) => {
+  const { email, password } = req.body;
+  const passwordHash = await bcrypt.hash(password, 10);  // 10 = salt rounds
+  
+  const user = await db.createUser({ email, passwordHash });
+  res.status(201).json({ id: user.id, email: user.email });
+});
+
+// Verify password on login
+const valid = await bcrypt.compare(password, user.passwordHash);
+```
+
+| Cost Factor | Time to hash | Use for |
+|-------------|--------------|--------|
+| 8 | ~40ms | Development only |
+| 10 | ~70ms | Production (balanced) |
+| 12 | ~250ms | High security |
+
+> **Warning**: Higher cost = more secure but slower login. Don't use >12 unless you have a very specific reason.
+
+## Summary
+
+- **Authentication** = who are you, **Authorization** = what can you do
+- **Sessions** = server remembers user (cookies), harder to scale
+- **Tokens** = client proves identity each time, better for APIs
+- **Never store plain passwords** — always hash with bcrypt (cost 10-12)
+- **HTTPS required** for all authentication flows

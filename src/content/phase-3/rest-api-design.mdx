@@ -1,0 +1,176 @@
+---
+title: "RESTful API Design"
+description: "Best practices for building REST APIs"
+phase: "phase-3"
+order: 3
+estimatedReadTime: 20
+difficulty: "intermediate"
+tags: ["api", "rest", "design"]
+objectives:
+  - Understand REST constraints and principles
+  - Design resource-oriented URLs
+  - Choose correct HTTP methods
+  - Use appropriate status codes
+  - Implement filtering, sorting, and pagination
+  - Version your API
+---
+
+## What Makes an API "RESTful"?
+
+**REST** (Representational State Transfer) is an architectural style with specific constraints:
+
+| Constraint | What it means |
+|------------|---------------|
+| **Client-Server** | Separation of concerns |
+| **Stateless** | Each request contains all needed info |
+| **Cacheable** | Responses define cacheability |
+| **Uniform Interface** | Consistent resource identification |
+| **Layered System** | Can have intermediaries |
+| **Code on Demand** (optional) | Server can send executable code |
+
+## Resource-Oriented URLs
+
+In REST, **everything is a resource**. URLs should identify resources, not actions.
+
+### Good vs Bad URL Design
+
+| ❌ Bad (action-based) | ✓ Good (resource-based) |
+|----------------------|------------------------|
+| `/getUser?id=123` | `/users/123` |
+| `/createPost` | `POST /posts` |
+| `/deleteUser?=456` | `DELETE /users/456` |
+| `/updatePost?id=789` | `PUT /posts/789` |
+| `/getUsers` | `GET /users` |
+
+### Nested Resources
+
+```bash
+# A user's posts
+GET /users/123/posts
+
+# A specific post's comments
+GET /posts/456/comments
+
+# Add a comment to a post
+POST /posts/456/comments
+```
+
+## HTTP Methods (Verbs)
+
+| Method | Action | Idempotent | Safe |
+|--------|--------|-------------|------|
+| GET | Read | ✓ | ✓ |
+| POST | Create | ✗ | ✗ |
+| PUT | Replace | ✓ | ✗ |
+| PATCH | Update | ✓ | ✗ |
+| DELETE | Delete | ✓ | ✗ |
+
+> **Idempotent**: Calling it multiple times has the same effect as calling it once.
+> **Safe**: Doesn't modify resources (read-only).
+
+## HTTP Status Codes
+
+### Success Codes
+
+| Code | Message | When to use |
+|------|---------|--------------|
+| 200 | OK | General success |
+| 201 | Created | Resource created successfully |
+| 204 | No Content | Success, nothing to return |
+
+### Client Error Codes
+
+| Code | Message | When to use |
+|------|---------|--------------|
+| 400 | Bad Request | Invalid request data |
+| 401 | Unauthorized | Not authenticated |
+| 403 | Forbidden | Not authorized |
+| 404 | Not Found | Resource doesn't exist |
+| 409 | Conflict | Resource conflict (e.g., duplicate) |
+| 422 | Unprocessable Entity | Validation failed |
+
+### Server Error Codes
+
+| Code | Message | When to use |
+|------|---------|--------------|
+| 500 | Internal Server Error | Unexpected server error |
+
+## Filtering, Sorting, Pagination
+
+### Query Parameters
+
+```javascript
+// GET /api/users?role=admin&sort=-createdAt&page=2&limit=20
+
+app.get("/api/users", (req, res) => {
+  const { role, sort, page = 1, limit = 10 } = req.query;
+
+  // Build query...
+  let users = /* fetch users */;
+
+  // Filter
+  if (role) {
+    users = users.filter(u => u.role === role);
+  }
+
+  // Sort
+  if (sort) {
+    const field = sort.startsWith("-") ? sort.slice(1) : sort;
+    const direction = sort.startsWith("-") ? -1 : 1;
+    users.sort((a, b) => direction * (a[field] - b[field]));
+  }
+
+  // Paginate
+  const start = (page - 1) * limit;
+  const paginated = users.slice(start, start + limit);
+
+  res.json({
+    data: paginated,
+    page: Number(page),
+    limit: Number(limit),
+    total: users.length,
+  });
+});
+```
+
+## API Versioning
+
+```javascript
+// Option 1: URL versioning (most common)
+app.use("/api/v1", v1Router);
+app.use("/api/v2", v2Router);
+
+// Option 2: Header versioning
+const version = req.headers["accept-version"] || "v1";
+```
+
+> **Recommendation**: Use URL versioning (`/api/v1/...`) — it's the most visible and debuggable approach.
+
+## Response Format
+
+Consistent response format makes your API predictable:
+
+```javascript
+// Success response
+{
+  "data": { "id": 123, "name": "Alice" },
+  "meta": { "timestamp": "2024-05-06T12:00:00Z" }
+}
+
+// Error response
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Email is already registered",
+    "details": { "field": "email" }
+  }
+}
+```
+
+## Summary
+
+- **REST** uses resource-based URLs (nouns), not action-based (verbs)
+- **HTTP methods** map to CRUD: GET=Read, POST=Create, PUT/PATCH=Update, DELETE=Delete
+- **Status codes** communicate what happened (2xx=success, 4xx=client error, 5xx=server error)
+- **Query params** handle filtering (`?role=admin`), sorting (`?sort=-name`), pagination (`?page=2`)
+- **Version your API** from day one with `/api/v1/` prefix
